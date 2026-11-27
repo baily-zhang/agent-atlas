@@ -247,7 +247,9 @@ textarea:focus { border-color: var(--ink); outline: none; }
 .wh button:hover { background: var(--sunk); }
 
 #drawer { grid-template-rows: auto auto minmax(0, 1fr); }
-#drawer.open.has-slides { width: min(780px, 54vw); }
+#drawer.open.has-slides { width: min(780px, 52vw); }
+.watch.slides-on { grid-template-columns: minmax(0, 1fr); }
+.watch.slides-on .lec-list { display: none; }
 #drawer .inner { width: 100% !important; }
 #svbox { height: 52vh; border-bottom: var(--bw) solid var(--rule); display: flex; }
 #svbox[hidden] { display: none; }
@@ -664,8 +666,8 @@ function renderLecture(lec) {
   if (lec.video) h += '<a class="btn" id="resumeBtn" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=' + lec.video + '&t=' + Math.floor((P.w[lec.code] || {}).pos || 0) + 's"' + ((P.w[lec.code] || {}).pos ? "" : " hidden") + ">" + L("从 ", "Resume at ") + fmtT((P.w[lec.code] || {}).pos) + L(" 继续", "") + "</a>";
   h += '<button class="btn" id="watchedBtn" aria-pressed="' + (!!P.l[lec.code]) + '">' + (P.l[lec.code] ? "✓ " + L("已看完", "Watched") : L("标记看完", "Mark watched")) + "</button></div>";
   if (lec.video) h += watchBox(lec);
-  var svHtml = ""; if (S.slides && lec.slides && canEmbed) svHtml = '<div class="slideview"><div class="sv-bar"><span class="tag">' + L("幻灯片", "Slides") + ' · p<span id="svPage">' + (S.slidePage || 1) + '</span></span><button class="chip small" id="svPrev">‹</button><button class="chip small" id="svNext">›</button><span class="spacer"></span><a class="chip small" target="_blank" rel="noopener" href="' + esc(lec.slides) + '">↗</a></div><iframe id="svFrame" title="slides" src="' + esc(lec.slides) + "#page=" + (S.slidePage || 1) + '&view=FitH"></iframe></div>';
-  var sb0 = $("#svbox"), dr = $("#drawer"); sb0.innerHTML = svHtml; sb0.hidden = !svHtml; dr.classList.toggle("has-slides", !!svHtml);
+  var svHtml = ""; if (S.slides && lec.slides && canEmbed) svHtml = '<div class="slideview"><div class="sv-bar"><span class="tag">' + L("幻灯片", "Slides") + ' · p<span id="svPage">' + (S.slidePage || 1) + '</span></span><button class="chip small" id="svPrev">‹</button><button class="chip small" id="svNext">›</button><span class="spacer"></span><a class="chip small" target="_blank" rel="noopener" href="' + esc(lec.slides) + '">↗</a></div><iframe id="svFrame" title="slides" src="' + esc(lec.slides) + "?p=" + (S.slidePage || 1) + "#page=" + (S.slidePage || 1) + '&view=FitH"></iframe></div>';
+  var sb0 = $("#svbox"), dr = $("#drawer"); sb0.innerHTML = svHtml; sb0.hidden = !svHtml; dr.classList.toggle("has-slides", !!svHtml); var wv = $(".watch"); if (wv) wv.classList.toggle("slides-on", !!svHtml);
   if (svHtml && !dr.classList.contains("open")) { dr.classList.add("open"); setTab(S.term ? "term" : "notes"); }
   if (S.embed && lec.video) h += '<div class="player"><iframe id="ytp" src="https://www.youtube-nocookie.com/embed/' + lec.video + '?enablejsapi=1&start=' + Math.floor((P.w[lec.code] || {}).pos || 0) + '" title="lecture video" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div><p class="note" style="margin-top:-10px">' + L("如果这里是空白：当前页面不允许内嵌视频，请点「在 YouTube 看」。", "If blank, this page can't embed video here; use Watch on YouTube.") + "</p>";
   if (!n) {
@@ -703,7 +705,7 @@ function renderLecture(lec) {
   var eb = $("#embedBtn"); if (eb) eb.onclick = function () { S.embed = !S.embed; renderLecture(lec); };
   wireWatch(lec);
   var sb = $("#slideBtn"); if (sb) sb.onclick = function () { S.slides = !S.slides; S.slidePage = S.slidePage || 1; renderLecture(lec); };
-  function gotoSlide(n) { n = Math.max(1, Math.min(lec.npages || 999, n)); S.slidePage = n; var f = $("#svFrame"); if (!f) { S.slides = true; renderLecture(lec); f = $("#svFrame"); } else { f.src = lec.slides + "#page=" + n + "&view=FitH"; $("#svPage").textContent = n; } if (innerWidth <= 900) f.closest(".slideview").scrollIntoView({ behavior: "smooth", block: "start" }); }
+  function gotoSlide(n) { n = Math.max(1, Math.min(lec.npages || 999, n)); S.slidePage = n; var f = $("#svFrame"); if (!f) { S.slides = true; renderLecture(lec); f = $("#svFrame"); } else { f.src = lec.slides + "?p=" + n + "#page=" + n + "&view=FitH"; $("#svPage").textContent = n; } if (innerWidth <= 900) f.closest(".slideview").scrollIntoView({ behavior: "smooth", block: "start" }); }
   var pv = $("#svPrev"), nx = $("#svNext"); if (pv) { pv.onclick = function () { gotoSlide((S.slidePage || 1) - 1); }; nx.onclick = function () { gotoSlide((S.slidePage || 1) + 1); }; }
   if (window.ATLAS_EDITION !== "artifact") $$(".sec .pg", el).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); gotoSlide(+(/#page=(\d+)/.exec(a.href) || [0, 1])[1]); }; });
   $("#watchedBtn").onclick = function () { if (P.l[lec.code]) delete P.l[lec.code]; else P.l[lec.code] = 1; logW(lec.code, "pos", (P.w[lec.code] || {}).pos || 0); saveP(); renderWatch(); };
