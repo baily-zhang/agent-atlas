@@ -1,0 +1,211 @@
+{
+ "code": "6b",
+ "tldr_zh": "这节课讲 Agent 强化学习背后的工程系统：一个 RL 框架其实同时跑着两种完全不同的负载，生成轨迹的推理引擎和算梯度的训练引擎，它们各有一套加速技巧，还要不断同步权重。Agent 场景有自己的坑（序列拼接、对话模板、必须直接传 Token），而系统设计正走向“各组件做成服务、由一个轻量控制器编排”的方式。",
+ "tldr_en": "This lecture covers the engineering behind RL for agents. An RL framework runs two very different workloads at once, an inference engine that generates trajectories and a trainer that computes gradients, each with its own speedups and a constant need to sync weights. Agents add their own pitfalls (sequence extension, chat templates, passing tokens rather than strings), and system design is moving toward separate services run by one lightweight controller.",
+ "why_zh": "大多数人不会自己搭 RL 集群，但有两点直接相关：harness 怎么管理上下文（一直追加 vs. 定期压缩）决定了前缀能不能复用，这能帮你理解长会话里压缩上下文的取舍；幻灯片最后那张监控指标表，也是设计 Agent 评测和训练观测项的好参考。",
+ "why_en": "Most people won't build an RL cluster, but two things carry over. How a harness manages context (keep appending versus compact periodically) decides whether earlier prefixes can be reused, which clarifies the trade-offs of compaction in long sessions. And the closing metrics table is a useful reference for what to log when evaluating or training agents.",
+ "sections": [
+  {
+   "title_zh": "RL 框架要做哪些事：两种截然不同的负载",
+   "title_en": "What an RL framework must do: two very different workloads",
+   "pages": [
+    1,
+    8
+   ],
+   "points_zh": [
+    "一次 [[policy-gradient|策略梯度]]更新需要：在 [[environment|环境]]里跑 [[harness|harness]] 得到[[trajectory|轨迹]]、用[[verifier|验证器]]打分、前向计算、反向求 [[gradient|梯度]]、优化器更新。只用普通 PyTorch 手写会很慢。",
+    "原因是这里有两种负载：生成轨迹（“采样”）是一个 [[token|Token]] 接一个 Token 的串行解码，适合专门的 [[inference|推理]]引擎（如 [[sglang|vLLM、SGLang]]）；训练是整段并行计算并要追踪 [[gradient|梯度]]，适合专门的训练引擎。",
+    "两者用不同的优化手段，所以通常分成两个引擎：[[inference|推理]]引擎把 [[rollout|rollout]] 数据交给训练引擎，训练引擎更新完再把新的 [[policy|策略]]权重同步回去。这就是 [[rl-systems|RL 系统]]的基本骨架。",
+    "一个训练步可以拆成五步：采样并在[[environment|环境]]里执行[[action|动作]]、用[[verifier|验证器]]打分、训练端重新算一遍概率、反向传播、更新并同步权重，然后循环。"
+   ],
+   "points_en": [
+    "One [[policy-gradient|policy gradient]] update needs: run the [[harness|harness]] in the [[environment|environment]] to get [[trajectory|trajectories]], score them with a [[verifier|verifier]], run a forward pass, backpropagate the [[gradient|gradient]], and step the optimizer. Hand-rolling this in plain PyTorch is slow.",
+    "That is because there are two workloads. Sampling is [[token|token]]-by-token sequential decoding, best served by a dedicated [[inference|inference]] engine (such as [[sglang|vLLM or SGLang]]); training processes whole sequences in parallel while tracking [[gradient|gradients]], best served by a dedicated trainer.",
+    "Each needs different optimizations, so they usually run as two engines: the [[inference|inference]] side passes [[rollout|rollout]] data to the trainer, and the trainer syncs new [[policy|policy]] weights back after each update. That is the basic skeleton of [[rl-systems|RL systems]].",
+    "One training step breaks into five parts: sample while executing [[action|actions]] in the [[environment|environment]], score with a [[verifier|verifier]], recompute probabilities in the trainer, backpropagate, then update and sync weights, and repeat."
+   ]
+  },
+  {
+   "title_zh": "推理端的加速技巧",
+   "title_en": "Speedups on the inference side",
+   "pages": [
+    9,
+    12
+   ],
+   "points_zh": [
+    "[[kv-cache|KV 缓存]]：把之前每个 [[token|Token]] 的 [[attention|注意力]]中间结果存起来，新 Token 只算自己那一份。用大量显存换少算很多遍；幻灯片估算一条 32k Token 的轨迹就要约 4 GB。",
+    "前缀缓存：同一组 [[rollout|rollout]] 共享相同的[[system-prompt|系统提示]]和任务描述（[[grpo|GRPO]] 式分组采样正是如此），多轮对话的历史也会在下一步重复出现，这些部分的 [[kv-cache|KV 缓存]]算一次就能复用。",
+    "连续批处理：哪条序列先结束就立刻让出位置给排队的请求，不必等整批里最长的那条跑完，[[gpu|GPU]] 空闲更少，[[inference|推理]]吞吐更高。",
+    "投机解码：一个便宜的小模型先猜几个 [[token|Token]]，大模型一次性并行检查。RL 特有的问题是 [[policy|策略]]每步都在变，冻结的小模型猜中率会下降，需要边训练边用 [[sft|SFT]] 或[[distillation|蒸馏]]更新它。"
+   ],
+   "points_en": [
+    "[[kv-cache|KV cache]]: store the [[attention|attention]] intermediates for each past [[token|token]] so a new token only computes its own share. It trades lots of memory for much less recomputation; the slide estimates about 4 GB for one 32k-token trajectory.",
+    "Prefix caching: [[rollout|rollouts]] in a group share the same [[system-prompt|system prompt]] and task (exactly the [[grpo|GRPO]]-style group sampling case), and multi-turn history repeats at each next step, so their [[kv-cache|KV cache]] is computed once and reused.",
+    "Continuous batching: as soon as one sequence finishes, a queued request takes its slot, instead of every slot waiting for the longest one. [[gpu|GPUs]] idle less and [[inference|inference]] throughput rises.",
+    "Speculative decoding: a cheap drafter guesses a few [[token|tokens]] and the big model checks them in one parallel pass. The RL-specific catch is that the [[policy|policy]] changes every step, so a frozen drafter guesses worse over time and must be updated during training with [[sft|SFT]] or [[distillation|distillation]]."
+   ]
+  },
+  {
+   "title_zh": "训练端的加速与并行",
+   "title_en": "Speedups and parallelism on the trainer side",
+   "pages": [
+    13,
+    15
+   ],
+   "points_zh": [
+    "激活检查点：前向时只保存每层的输入，反向求 [[gradient|梯度]]时再临时重算这一层的中间结果。省大量 [[gpu|GPU]] 显存，代价是多算大约三分之一。",
+    "前缀共享：训练批次里同一 [[prompt|提示]]会重复出现很多次（一组 [[rollout|rollout]] 共享题目，多轮对话共享历史），只算一次、把各分支的 [[gradient|梯度]]累加回去。幻灯片引用的系统报告了数倍的加速。",
+    "这正是[[inference|推理]]端前缀缓存（[[kv-cache|KV 缓存]]复用）在训练端的对应物。",
+    "上下文并行等方法把很长的序列切到多块 [[gpu|GPU]] 上一起算，适合[[long-horizon|长程]] Agent 轨迹；讲义这页只有示意图，细节看视频。"
+   ],
+   "points_en": [
+    "Activation checkpointing: keep only each layer's input during the forward pass and recompute that layer's internals when computing [[gradient|gradients]]. It saves lots of [[gpu|GPU]] memory at roughly a third more compute.",
+    "Prefix sharing: the same [[prompt|prompt]] repeats many times in a training batch (a [[rollout|rollout]] group shares the task, turns share history), so compute it once and add the [[gradient|gradients]] from every branch back into it. The systems cited on the slide report several-fold speedups.",
+    "This is the trainer-side counterpart of prefix caching ([[kv-cache|KV cache]] reuse) at [[inference|inference]].",
+    "Context parallelism and similar methods split very long sequences across several [[gpu|GPUs]], which suits [[long-horizon|long-horizon]] agent trajectories; the slide is just a diagram, so see the video for details."
+   ]
+  },
+  {
+   "title_zh": "训练与推理之间：同步权重与对齐路由",
+   "title_en": "Between trainer and inference: weight sync and routing replay",
+   "pages": [
+    16,
+    17
+   ],
+   "points_zh": [
+    "每次更新后都要把新的 [[policy|策略]]权重发给所有[[inference|推理]]机器。全量同步很重，幻灯片举例一个万亿参数模型约要传 2 TB，[[cost|成本]]不低。",
+    "观察到相邻两次更新之间绝大部分参数其实没变，所以可以只传变化的部分；同时还要按[[inference|推理]]引擎的切分方式在 [[gpu|GPU]] 间重新分片。",
+    "混合专家（MoE）模型有个细节：极小的数值差异就可能让训练端和[[inference|推理]]端选了不同的“专家”，导致训练算的不是 [[rollout|rollout]] 时真实走过的路径。R3 的做法是记录推理时的选择，训练时照原样回放。"
+   ],
+   "points_en": [
+    "After each update, new [[policy|policy]] weights must reach every [[inference|inference]] machine. Full sync is heavy; the slide's example is about 2 TB for a trillion-parameter model, a real [[cost|cost]].",
+    "Since most parameters barely change between consecutive updates, you can send only the changes, then reshard them across [[gpu|GPUs]] to match the [[inference|inference]] engine's layout.",
+    "Mixture-of-experts models have a subtlety: tiny numerical differences can make trainer and [[inference|inference]] pick different experts, so training would not follow the path actually taken in the [[rollout|rollout]]. R3 records the choices made at inference and replays them in training."
+   ]
+  },
+  {
+   "title_zh": "Agent RL 的坑：序列拼接、对话模板、直接传 Token",
+   "title_en": "Agent RL pitfalls: sequence extension, chat templates, passing tokens",
+   "pages": [
+    18,
+    24
+   ],
+   "points_zh": [
+    "两种 [[harness|harness]]：A 每轮把新[[action|动作]]和[[observation|观察]]追加到历史末尾；B 每隔两轮把旧历史[[compaction|压缩]]成摘要。问题是哪种训练更高效？",
+    "A 的整条[[trajectory|轨迹]]前缀不变，可以拼成一个训练样本，用 [[loss|损失遮罩]]只训练动作部分；B 每次[[compaction|压缩]]都改写了前面的内容，只能拆成多个样本，题目部分要重复计算。结论：尽量保持前缀不变、能拼多长就拼多长。",
+    "[[chat-template|对话模板]]也会破坏这一点：幻灯片指出 [[qwen|Qwen 3]] 的默认模板会把历史轮次里的[[chain-of-thought|推理内容]]删掉。所以 Agent RL 框架常自带模板。",
+    "[[inference|推理]]端传给训练端的数据应该直接用 [[token|Token]]，而不是文字。文字转回 Token 不是唯一的，[[chat-template|模板]]多加一个空格就可能切出不同的 Token，训练算的就不是模型当时真正生成的东西。",
+    "实践启示：改写前缀会让之前算好的 [[kv-cache|缓存]]无法复用。编程 Agent 在长会话里做的[[compaction|上下文压缩]]也是在改写前缀，这是[[context-management|上下文管理]]里的一种取舍。"
+   ],
+   "points_en": [
+    "Two [[harness|harnesses]]: A appends each new [[action|action]] and [[observation|observation]] to the history; B [[compaction|compacts]] older history into a summary every two turns. Which trains more efficiently?",
+    "A keeps the prefix unchanged, so a whole [[trajectory|trajectory]] becomes one training example with [[loss|loss masking]] training only the actions. B rewrites earlier content at each [[compaction|compaction]], so it splits into several examples and the task part is recomputed. The rule: keep prefixes exact and concatenate as long as practical.",
+    "[[chat-template|Chat templates]] can break this too: the slide notes [[qwen|Qwen 3]]'s default template drops [[chain-of-thought|reasoning]] from past turns, so agent RL frameworks often ship their own templates.",
+    "Data passed from [[inference|inference]] to trainer should be [[token|tokens]], not text. Turning text back into tokens is not unique, and one extra space from a [[chat-template|template]] can produce different tokens, so training would no longer match what the model actually generated.",
+    "In practice: rewriting a prefix means previously computed [[kv-cache|cache]] cannot be reused. The [[compaction|compaction]] coding agents do in long sessions also rewrites the prefix, one of the trade-offs in [[context-management|context management]]."
+   ]
+  },
+  {
+   "title_zh": "异步 RL 与复杂 harness",
+   "title_en": "Async RL and complex harnesses",
+   "pages": [
+    25,
+    27
+   ],
+   "points_zh": [
+    "同步 RL 通常让训练和[[inference|推理]]共用同一批 [[gpu|GPU]] 轮流用；异步 RL 把 GPU 分开，推理和权重更新重叠进行，减少长 [[rollout|rollout]] 造成的空等。",
+    "Agent RL 往往卡在生成[[trajectory|轨迹]]上（轨迹很长），所以可以分更多 [[gpu|GPU]] 给[[inference|推理]]，幻灯片举例 3:1。",
+    "异步需要[[inference|推理]]引擎（如 [[sglang|SGLang]]）支持连续批处理和“边跑边换权重”，也需要上节课讲的旧数据修正（[[policy|策略]]版本不一致）。",
+    "带 [[sub-agent|子 Agent]]、[[compaction|上下文压缩]]的复杂 [[harness|harness]] 让训练更难，讲义这页只列了相关工作（如 [[rlm|递归语言模型]]），具体看视频。"
+   ],
+   "points_en": [
+    "Sync RL usually has training and [[inference|inference]] take turns on the same [[gpu|GPUs]]; async RL splits the GPUs and overlaps inference with weight updates, cutting idle time from long [[rollout|rollouts]].",
+    "Agent RL is often bound by generating [[trajectory|trajectories]] (they are long), so more [[gpu|GPUs]] can go to [[inference|inference]]; the slide's example ratio is 3:1.",
+    "Async needs an [[inference|inference]] engine (such as [[sglang|SGLang]]) that supports continuous batching and swapping weights mid-flight, plus the stale-data corrections from the previous lecture (mismatched [[policy|policy]] versions).",
+    "Complex [[harness|harnesses]] with [[sub-agent|sub-agents]] and [[compaction|context compaction]] make training harder; the slide only lists related work (such as [[rlm|recursive language models]]), so see the video."
+   ]
+  },
+  {
+   "title_zh": "系统设计：兼容任意 harness、单程序还是多服务",
+   "title_en": "System design: any harness, one program or many services",
+   "pages": [
+    28,
+    33
+   ],
+   "points_zh": [
+    "市面上 [[harness|harness]] 很多（[[claude-code|Codex、Claude Code]]、[[openhands|OpenHands]] 等），给每个都写一套专用的 rollout 和[[environment|环境]]代码是反模式。",
+    "更好的做法是放一个“中间人”代理服务，假装成常见的模型 [[api|API]]。任何 [[harness|harness]] 照常调用它，代理在背后转给[[inference|推理]]引擎并把概率等训练需要的数据记下来，换 harness 不用改代码。",
+    "一种架构是同一个程序跑在每块 [[gpu|GPU]] 上，按编号分成训练组和[[inference|推理]]组，控制直接但不够灵活。",
+    "另一种是“一切皆服务”：[[inference|推理]]、Agent、训练、权重同步、[[environment|环境]]与 [[reward|奖励]]各是独立服务，由一个轻量控制器[[orchestration|编排]]。好处是研究者改算法不用碰复杂依赖，各组件可以独立升级和替换。"
+   ],
+   "points_en": [
+    "There are many [[harness|harnesses]] ([[claude-code|Codex, Claude Code]], [[openhands|OpenHands]] and more), and writing custom rollout and [[environment|environment]] code for each is an anti-pattern.",
+    "Better: put a middleman proxy that pretends to be a common model [[api|API]]. Any [[harness|harness]] calls it as usual, and the proxy forwards to the [[inference|inference]] engine while recording probabilities and other training data, so a new harness needs no code changes.",
+    "One architecture runs a single program on every [[gpu|GPU]], split by rank into training and [[inference|inference]] groups. Control is direct but less flexible.",
+    "The other is everything-as-a-service: [[inference|inference]], agent, trainer, weight sync, and [[environment|environment]]/[[reward|reward]] are separate services [[orchestration|orchestrated]] by one lightweight controller. Researchers can change algorithms without heavy dependencies, and components can be upgraded or swapped independently."
+   ]
+  },
+  {
+   "title_zh": "服务化带来的新玩法：弹性、多集群、在线 RL、多 LoRA",
+   "title_en": "What services enable: elastic scale, multiple clusters, online RL, multi-LoRA",
+   "pages": [
+    34,
+    41
+   ],
+   "points_zh": [
+    "[[inference|推理]]服务可以按需加机器，甚至跨不同集群、不同品牌的 [[gpu|GPU]] 一起用。",
+    "微服务架构也方便同时训练多个不同模型，比如[[multi-agent|多智能体]]场景里每个 Agent 用不同 [[policy|策略]]。",
+    "在线 RL：模型上线后继续从真实使用中学习。幻灯片提到 Cursor 的 Composer 大约每 5 小时就从真实用户交互产出一个新检查点，这让[[monitoring|线上监控]]和防[[reward-hacking|奖励作弊]]更重要。",
+    "多租户、多 [[lora|LoRA]]：多个轻量微调任务同时共享一个底座训练，总吞吐更高，每个任务可以是不同的用户。Tinker 是这种设计的代表，[[api|API]] 很干净。"
+   ],
+   "points_en": [
+    "[[inference|Inference]] services can add machines on demand, even across clusters with different [[gpu|GPU]] brands.",
+    "A microservice design also makes it easy to train several models at once, such as a different [[policy|policy]] for each agent in a [[multi-agent|multi-agent]] setup.",
+    "Online RL: the model keeps learning from real use after deployment. The slide says Cursor's Composer gets a new checkpoint from real user interactions about every 5 hours, which makes [[monitoring|production monitoring]] and guarding against [[reward-hacking|reward hacking]] matter more.",
+    "Multi-tenant, multi-[[lora|LoRA]]: several lightweight fine-tuning runs share one base model at the same time for higher total throughput, and each run can belong to a different user. Tinker is the flagship of this design, with a clean [[api|API]]."
+   ]
+  },
+  {
+   "title_zh": "排查训练时最该盯的信号",
+   "title_en": "The signals that matter most when debugging training",
+   "pages": [
+    42,
+    43
+   ],
+   "points_zh": [
+    "最重要的一条：训练 [[reward|奖励]]在涨、留出的[[evaluation|评测]]却在跌，是[[reward-hacking|奖励作弊]]的典型警报。这条在不训练模型的 Agent 评测里同样适用：评分器分数涨了，要用另一组任务确认。",
+    "[[pass-at-k|pass@1]] 上升而 pass@k 下降，说明答案多样性在塌缩，是[[exploration|探索]]不足的早期信号。",
+    "其余指标（权重比、梯度大小、数据陈旧度、各阶段耗时）主要用来定位系统问题，属于[[observability|可观测性]]：先知道时间和[[cost|成本]]花在哪，再决定优化哪里。"
+   ],
+   "points_en": [
+    "The most important one: training [[reward|reward]] rising while held-out [[evaluation|evals]] fall is the classic warning sign of [[reward-hacking|reward hacking]]. It applies just as well to agent evals without any training: when a grader's score goes up, confirm it on a separate task set.",
+    "[[pass-at-k|pass@1]] rising while pass@k falls means answer diversity is collapsing, an early sign of too little [[exploration|exploration]].",
+    "The remaining metrics (weight ratios, gradient size, data staleness, time per stage) mainly locate system problems; they are [[observability|observability]]: first learn where time and [[cost|cost]] go, then decide what to optimize."
+   ]
+  }
+ ],
+ "key_terms": [
+  "rl-systems",
+  "rollout",
+  "inference",
+  "sglang",
+  "kv-cache",
+  "chat-template",
+  "token",
+  "harness",
+  "compaction",
+  "lora"
+ ],
+ "check_zh": [
+  "为什么 RL 框架要把“生成轨迹”和“训练”分成两个引擎？两边各自的瓶颈是什么？",
+  "一个 harness 每轮追加历史、另一个定期压缩历史，训练效率为什么会不同？这对你理解上下文压缩的取舍有什么帮助？",
+  "为什么推理端应该把 Token 而不是文字交给训练端？举一个文字会出错的例子。"
+ ],
+ "check_en": [
+  "Why does an RL framework split trajectory generation and training into two engines? What limits each side?",
+  "One harness appends history each turn and another compacts it periodically. Why does training efficiency differ, and what does that tell you about the trade-offs of compaction?",
+  "Why should the inference side hand the trainer tokens instead of text? Give an example of how text could go wrong."
+ ],
+ "watch_zh": "最值得暂停的是第 19–24 页（序列拼接、对话模板、Token 进 Token 出）和第 29 页的“中间人代理”设计，它们和你日常用的 harness 直接相关；最后第 43 页的指标表值得截图保存。第 13–17 页的显存与并行优化偏底层，可以快进。",
+ "watch_en": "Pause on pages 19–24 (sequence extension, chat templates, tokens in and out) and the middleman proxy on page 29, which relate directly to the harnesses you use; the metrics table on page 43 is worth saving. Pages 13–17 on memory and parallelism are low-level and fine to skim."
+}

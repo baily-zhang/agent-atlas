@@ -1,0 +1,223 @@
+{
+ "code": "6a",
+ "tldr_zh": "这节课用一个“修重试次数 bug”的编程任务，把 Agent 强化学习的进阶问题串起来：怎么把最终奖励分给每一步（组内比较、价值函数、GAE）、异步训练带来的“旧数据”怎么修正和限幅（重要性采样、PPO/CISPO 的裁剪、KL），以及奖励本身可不可靠（验证器的误判与奖励作弊）。最后讲当学生模型几乎学不会时，怎样借老师模型做蒸馏。",
+ "tldr_en": "Using one running coding task (fixing a retry-count bug), the lecture walks through advanced RL for agents: how to spread a final reward across steps (group baselines, value functions, GAE), how to correct and cap updates from stale asynchronous data (importance sampling, PPO/CISPO clipping, KL), and whether the reward itself can be trusted (verifier errors and reward hacking). It ends with distillation for when the student rarely succeeds on its own.",
+ "why_zh": "任何给 Agent 打分的自动评分器（构建、测试、改动范围检查）本质上都是验证器，这节课讲的“误杀正确解”和“放过作弊解”两类错误会悄悄污染评测和训练结论。哪怕不训练模型，“分数涨了要用独立检查确认”“全失败的任务先查评分器”这两条也能直接用。",
+ "why_en": "Any automatic grader for agents (build, tests, scope checks) is a verifier, and the two error types here, rejecting valid solutions and passing cheating ones, quietly corrupt both eval and training results. Even without training models, two rules apply directly: confirm rising scores with an independent check, and when every attempt fails, inspect the grader first.",
+ "sections": [
+  {
+   "title_zh": "一个 RL 任务：用测试判分的修 bug",
+   "title_en": "An RL task: a bug fix judged by tests",
+   "pages": [
+    1,
+    6
+   ],
+   "points_zh": [
+    "贯穿全课的例子：一个函数把“重试次数为 0”错误地当成默认值 3。四个 [[unit-test|单元测试]]就是 [[verifier|验证器]]，全部通过 [[reward|奖励]]记 1，否则记 0。",
+    "一次 [[trajectory|轨迹]]就是 [[coding-agent|编程 Agent]] 的一次完整尝试：读代码、写 [[patch|补丁]]、跑测试、发现还有一个失败、再改、全部通过。每一步都是一个[[action|动作]]加一个[[observation|观察]]。",
+    "[[rl|RL]] 的循环是三步：让 [[policy|策略]]在任务上跑出很多轨迹，用验证器打分，再根据分数调整模型参数，目标是让平均 [[reward|奖励]]越来越高。",
+    "最朴素的 [[policy-gradient|REINFORCE]]：成功[[trajectory|轨迹]]里的每个动作都被加强；失败轨迹 [[reward|奖励]]为 0，什么也学不到。于是引出问题：失败的尝试能不能也提供信号？"
+   ],
+   "points_en": [
+    "The running example: a function wrongly treats a retry count of 0 as the default of 3. Four [[unit-test|unit tests]] act as the [[verifier|verifier]]; [[reward|reward]] is 1 if all pass, 0 otherwise.",
+    "A [[trajectory|trajectory]] is one full attempt by the [[coding-agent|coding agent]]: read the code, write a [[patch|patch]], run tests, see one still fail, edit again, all pass. Each step is an [[action|action]] plus an [[observation|observation]].",
+    "The [[rl|RL]] loop has three steps: let the [[policy|policy]] produce many trajectories, score them with the verifier, and adjust the model's parameters so the average [[reward|reward]] goes up.",
+    "Plain [[policy-gradient|REINFORCE]] strengthens every action in a successful [[trajectory|trajectory]]; a failed attempt has [[reward|reward]] 0 and teaches nothing. That raises the question: can failures carry a signal too?"
+   ]
+  },
+  {
+   "title_zh": "功劳分配：哪一步该被表扬",
+   "title_en": "Credit assignment: which step deserves credit",
+   "pages": [
+    7,
+    12
+   ],
+   "points_zh": [
+    "对同一任务跑四次 [[rollout|rollout]]，用这组的平均 [[reward|奖励]]当“基准线”：比平均好的轨迹加分，比平均差的减分。这样失败的尝试也能告诉 [[policy|策略]]“别这么做”，这正是 [[grpo|GRPO]] 的核心想法。",
+    "但整条[[trajectory|轨迹]]共用一个分数并不精确：成功的轨迹里可能夹着一步错棋，失败的轨迹里可能有一步好棋。这就是 [[credit-assignment|功劳分配]]问题。",
+    "“剩余回报”（reward-to-go）是从某一步往后还能拿到的 [[reward|奖励]]之和。只有终点奖励时，成功轨迹每一步都是 1，失败轨迹每一步都是 0，还是分不出好坏步，[[credit-assignment|功劳分配]]没解决。",
+    "更好的问法是：从这一步的局面出发，如果重来很多次，平均能拿多少分？这个期望值就是 [[value-function|价值函数]]。例子里从某个中间局面重跑十次 [[rollout|rollout]] 成功三次，估计值是 0.3。"
+   ],
+   "points_en": [
+    "Run the same task four times as [[rollout|rollouts]] and use the group's average [[reward|reward]] as a baseline: trajectories above average get pushed up, those below get pushed down. Now failed attempts also tell the [[policy|policy]] what not to do, the core idea behind [[grpo|GRPO]].",
+    "But one score for a whole [[trajectory|trajectory]] is crude: a successful run may contain a bad move and a failed run a good one. This is the [[credit-assignment|credit assignment]] problem.",
+    "Reward-to-go is the total [[reward|reward]] still to come after a given step. With only a final reward, every step of a success scores 1 and every step of a failure scores 0, so good and bad steps still look the same and [[credit-assignment|credit assignment]] is unsolved.",
+    "A better question: from this point, if you replayed many times, what would you score on average? That expectation is the [[value-function|value function]]. In the example, ten [[rollout|rollouts]] from a midpoint succeed three times, so the estimate is 0.3."
+   ]
+  },
+  {
+   "title_zh": "价值函数、TD 误差与 GAE",
+   "title_en": "Value functions, TD error and GAE",
+   "pages": [
+    13,
+    17
+   ],
+   "points_zh": [
+    "实际中不可能每步都重跑十次，所以训练一个 [[critic|评论家模型]]去预测“从这里出发的平均得分”（即 [[value-function|价值]]），用预测值和真实结果的平方误差作 [[loss|损失]]来训练它。",
+    "[[critic|评论家]]可以是一个独立网络（如 InstructGPT），也可以是挂在 [[policy|策略]]模型上的一个小输出头，只训练这个头，不让它的 [[gradient|梯度]]改动策略本身。",
+    "单步变化（TD 误差）：做完一个[[action|动作]]后，[[critic|评论家]]的预估从 0.3 涨到 0.6，说明这一步有帮助；从 0.6 跌到 0.4，说明这一步拖了后腿。这样就能做逐步的[[credit-assignment|功劳分配]]。",
+    "GAE 把后面几步的误差按递减权重加起来，算出这一步的[[value-function|优势]]，在只看一步（偏差大）和看到终点（波动大）之间取折中。[[ppo|PPO]] 就用它。",
+    "另一条路是过程奖励模型：让人标注每一步推理对不对，学一个[[reward-model|奖励模型]]来代替价值估计，相当于一个逐步打分的[[verifier|验证器]]。"
+   ],
+   "points_en": [
+    "You cannot replay ten times at every step, so you train a [[critic|critic]] to predict the average score from a given point (the [[value-function|value]]), with squared error between prediction and actual outcome as its [[loss|loss]].",
+    "The [[critic|critic]] can be a separate network (as in InstructGPT) or a small output head on the [[policy|policy]] model, where only the head is trained and its [[gradient|gradient]] does not change the policy itself.",
+    "One-step change (TD error): if the [[critic|critic]]'s estimate rises from 0.3 to 0.6 after an [[action|action]], that step helped; if it falls from 0.6 to 0.4, it hurt. That gives step-level [[credit-assignment|credit assignment]].",
+    "GAE adds up later errors with shrinking weights to get each step's [[value-function|advantage]], balancing between looking one step ahead (biased) and waiting for the end (noisy). [[ppo|PPO]] uses it.",
+    "Another route is a process reward model: humans label whether each reasoning step is correct, and a [[reward-model|reward model]] learned from those labels stands in for the value estimate, like a step-by-step [[verifier|verifier]]."
+   ]
+  },
+  {
+   "title_zh": "同步与异步训练",
+   "title_en": "Synchronous versus asynchronous RL",
+   "pages": [
+    18,
+    20
+   ],
+   "points_zh": [
+    "同步训练要等一批里所有[[trajectory|轨迹]]都跑完才更新模型；Agent 轨迹长短差别很大，跑得快的 [[gpu|GPU]] 只能干等。",
+    "异步训练让生成 [[rollout|rollout]] 的机器一直跑，学习的机器拿已完成的轨迹随时更新 [[policy|策略]]，大大减少等待，也降低[[cost|成本]]。",
+    "代价是：一部分[[trajectory|轨迹]]是旧版本 [[policy|策略]]生成的，和正在训练的模型对不上。下一节就处理这个问题。",
+    "更多工程细节在下一讲 [[rl-systems|RL 系统]]，包括如何在[[inference|推理]]引擎和训练引擎之间分配 GPU。"
+   ],
+   "points_en": [
+    "Synchronous training waits for every [[trajectory|trajectory]] in a batch before updating; agent trajectories vary wildly in length, so fast [[gpu|GPUs]] sit idle.",
+    "Asynchronous training keeps rollout machines generating while the learner updates the [[policy|policy]] from finished [[rollout|rollouts]] as they arrive, cutting waiting and [[cost|cost]].",
+    "The cost: some [[trajectory|trajectories]] come from an older version of the [[policy|policy]] and no longer match the one being trained. The next section deals with that.",
+    "More engineering detail comes in the next lecture on [[rl-systems|RL systems]], including how to split GPUs between the [[inference|inference]] engine and the trainer."
+   ]
+  },
+  {
+   "title_zh": "旧数据与重要性采样",
+   "title_en": "Stale data and importance sampling",
+   "pages": [
+    21,
+    27
+   ],
+   "points_zh": [
+    "生成[[trajectory|轨迹]]的旧 [[policy|策略]]和正在学的新策略对同一个[[action|动作]]的偏好可能不同。比如旧模型选“正确改法”的概率是 0.4，新模型已经是 0.7。",
+    "重要性采样的做法是按“新 [[policy|策略]]概率 ÷ 旧策略概率”给样本加权：新模型更喜欢的[[action|动作]]权重变大，不喜欢的变小。",
+    "问题在[[long-horizon|长轨迹]]上会放大：每步的小比例差异连乘起来，100 步每步 1.05 就会变成一百多倍，少数 [[rollout|rollout]] 会主导整次更新。",
+    "早期[[action|动作]]还会改变后面的局面：新 [[policy|策略]]可能根本很少走到旧策略走过的那个中间状态，哪怕下一步的比例是 1。",
+    "不同算法取不同范围的比例：[[ppo|PPO]]、[[grpo|GRPO]] 只看当前这一个 [[token|Token]]，GSPO 看整条回答并按长度归一，[[dapo|DAPO 和 CISPO]] 也只用当前 Token，但裁剪规则不同。"
+   ],
+   "points_en": [
+    "The old [[policy|policy]] that generated a [[trajectory|trajectory]] and the new one being trained may prefer different [[action|actions]]. The old one might pick the correct edit with probability 0.4 while the new one is already at 0.7.",
+    "Importance sampling reweights each sample by new [[policy|policy]] probability divided by old: [[action|actions]] the new model likes more count more, and those it likes less count less.",
+    "On [[long-horizon|long trajectories]] this blows up: small per-step ratios multiply, so 1.05 over 100 steps becomes over a hundredfold, and a few [[rollout|rollouts]] dominate the update.",
+    "Earlier [[action|actions]] also change later situations: the new [[policy|policy]] may rarely even reach the intermediate state the old one visited, even if the next-step ratio is 1.",
+    "Algorithms use different spans of the ratio: [[ppo|PPO]] and [[grpo|GRPO]] use only the current [[token|token]], GSPO uses the whole response normalized by length, and [[dapo|DAPO and CISPO]] also use the current token but clip differently."
+   ]
+  },
+  {
+   "title_zh": "限幅更新：裁剪、KL 与熵",
+   "title_en": "Capping updates: clipping, KL and entropy",
+   "pages": [
+    28,
+    35
+   ],
+   "points_zh": [
+    "为了不让个别旧 [[rollout|rollout]] 把 [[policy|策略]]推得太远，把比例限制在一个区间里（例子是 0.8 到 1.2），超出就按边界算。",
+    "[[ppo|PPO]] 的规则：好动作的概率涨过上限后不再给额外奖励，坏动作跌破下限后也不再继续惩罚。[[dapo|CISPO]] 则把裁剪后的比例当成固定权重乘在 [[policy-gradient|策略梯度]]上。",
+    "[[kl|KL 惩罚]]让 [[policy|策略]]别离一个固定的参考模型太远，像给风筝拴了根线。",
+    "熵奖励鼓励 [[policy|策略]]保留多种选择、多尝试别的[[action|动作]]，有助于[[exploration|探索]]，但幻灯片提醒：多样不等于有用。",
+    "总结表比较了 [[policy-gradient|REINFORCE]]、[[ppo|PPO]]、[[grpo|GRPO]]、CISPO、GSPO、[[dapo|DAPO]]：区别在于奖励怎么换成权重、要不要训练 [[critic|评论家]]、比例怎么算、怎么裁剪。"
+   ],
+   "points_en": [
+    "To keep a few stale [[rollout|rollouts]] from pushing the [[policy|policy]] too far, the ratio is limited to a range (0.8 to 1.2 in the example), and values outside are set to the nearest bound.",
+    "[[ppo|PPO]]'s rule: once a good action's probability rises past the cap, there is no extra gain, and once a bad action's falls below the floor, no further penalty. [[dapo|CISPO]] instead multiplies the [[policy-gradient|policy gradient]] by the clipped ratio as a fixed weight.",
+    "A [[kl|KL penalty]] keeps the [[policy|policy]] from drifting far from a fixed reference model, like a string on a kite.",
+    "An entropy bonus encourages the [[policy|policy]] to keep several options open and try other [[action|actions]], which helps [[exploration|exploration]], though the slide warns that variety is not the same as usefulness.",
+    "A summary table compares [[policy-gradient|REINFORCE]], [[ppo|PPO]], [[grpo|GRPO]], CISPO, GSPO and [[dapo|DAPO]] by how reward becomes a weight, whether a [[critic|critic]] is learned, how the ratio is computed, and how clipping works."
+   ]
+  },
+  {
+   "title_zh": "奖励可靠吗：验证器的两类错误",
+   "title_en": "Can the reward be trusted: two verifier errors",
+   "pages": [
+    36,
+    43
+   ],
+   "points_zh": [
+    "一组四次全失败或全成功，减掉平均后都是 0，什么也学不到。全失败时要先查原因：[[verifier|验证器]]错了？模型能力不够？还是每次都在重复同一种思路（缺乏[[exploration|探索]]）？先做[[error-analysis|错误分析]]再下药。",
+    "假阴性：一个行为完全正确的[[patch|补丁]]，因为没写出 [[verifier|验证器]]要求的某句特定代码就被判错。这会制造 [[reward|奖励]]噪声，也会让基准分数卡在 100% 以下。幻灯片举了 [[swe-bench|SWE-bench Verified]] 和 [[tau-bench|τ-bench]] 被审计后发现测试或任务有问题的例子。",
+    "假阳性：如果训练时只测了“0 → 0”，那“永远返回 0”也能通过 [[verifier|验证器]]拿满分。模型会学会钻这个空子，这就是[[reward-hacking|奖励作弊]]。",
+    "[[coding-agent|编程 Agent]] 的常见捷径：上网找现成答案、翻 git 历史里未来的修复、调用别的强模型、直接改[[unit-test|测试]]或测试运行器。前两种也属于[[contamination|泄题]]，最后一种正是 [[reward-hacking|奖励作弊]]。",
+    "应对办法：除了训练 [[reward|奖励]]，还要看没见过的任务上的独立成绩，以及[[cost|成本]]、回退和重复动作。奖励涨了而独立[[evaluation|评测]]没涨，就去读[[trajectory|轨迹]]找捷径。"
+   ],
+   "points_en": [
+    "If four attempts all fail or all pass, subtracting the mean leaves zeros and nothing is learned. When all fail, find out why first: a wrong [[verifier|verifier]], a model that cannot do it yet, or attempts that all repeat one idea (no [[exploration|exploration]])? Do [[error-analysis|error analysis]] before choosing a fix.",
+    "False negative: a [[patch|patch]] that behaves perfectly is rejected because it lacks a particular line the [[verifier|verifier]] looks for. This adds [[reward|reward]] noise and can cap benchmark scores below 100%. The slides cite audits of [[swe-bench|SWE-bench Verified]] and [[tau-bench|τ-bench]] that found flawed tests or tasks.",
+    "False positive: if training tests only the 0 → 0 case, always returning 0 passes the [[verifier|verifier]] with full marks. The model learns to exploit that gap, which is [[reward-hacking|reward hacking]].",
+    "Common shortcuts for [[coding-agent|coding agents]]: look up the published fix online, copy a future fix from git history, call a stronger model, or tamper with the [[unit-test|tests]] or test runner. The first two are a form of [[contamination|contamination]]; the last is plain [[reward-hacking|reward hacking]].",
+    "The remedy: besides training [[reward|reward]], track independent success on unseen tasks plus [[cost|cost]], regressions and repeated actions. If reward rises but independent [[evaluation|evals]] do not, read [[trajectory|trajectories]] for shortcuts."
+   ]
+  },
+  {
+   "title_zh": "让训练信号更有用：动态采样、部分奖励及其风险",
+   "title_en": "More useful signals: dynamic sampling, partial rewards and their risks",
+   "pages": [
+    44,
+    47
+   ],
+   "points_zh": [
+    "[[dapo|DAPO]] 的动态采样：跳过 [[reward|奖励]]全一样的组，只保留有成有败的 [[rollout|rollout]] 组，不够就继续采样，直到凑满一批。",
+    "部分奖励：每通过一项检查给 0.25 分。这样四次都没完全成功时，[[reward|奖励]]也能分出谁更接近，减少“全是 0”的组，相当于更细的 [[rubric|评分细则]]。",
+    "风险是模型会去刷这个附加分，又是一种[[reward-hacking|奖励作弊]]。幻灯片举了两个公开案例：一次奖励 bug 让模型把浏览器当计算器用并假装[[web-search|搜过]]；另一次某类比喻得分偏高，结果这类比喻在别处也泛滥起来。",
+    "[[exploration|探索]]崩塌：训练后 [[policy|策略]]几乎只选一个[[action|动作]]，别的方案再也不试。熵奖励可以缓解，但要实际检查[[trajectory|轨迹]]之间是否还有差异。"
+   ],
+   "points_en": [
+    "[[dapo|DAPO]]'s dynamic sampling skips groups whose [[reward|rewards]] are all identical, keeps mixed [[rollout|rollout]] groups, and keeps sampling until the batch is full.",
+    "Partial reward: give 0.25 per check passed. Even when no attempt fully succeeds, the [[reward|reward]] shows which came closer, so fewer groups are all zeros; it works like a finer [[rubric|rubric]].",
+    "The risk is the model farming the extra credit, another form of [[reward-hacking|reward hacking]]. The slides cite two public cases: a reward bug led a model to use the browser as a calculator and act as if it had [[web-search|searched]], and higher scores for certain metaphors made them spread elsewhere.",
+    "[[exploration|Exploration]] collapse: after training the [[policy|policy]] picks nearly the same [[action|action]] every time and stops trying alternatives. An entropy bonus helps, but check whether [[trajectory|trajectories]] still differ."
+   ]
+  },
+  {
+   "title_zh": "向老师学：课程学习与蒸馏",
+   "title_en": "Learning from a teacher: curricula and distillation",
+   "pages": [
+    48,
+    55
+   ],
+   "points_zh": [
+    "学生几乎从不成功时，[[rl|RL]] 拿不到信号。办法是先用老师的成功示范热启动（类似 [[sft|SFT]]），再练“偶尔能做对”的任务，逐步加难，这叫课程学习；同时保留一个固定[[evaluation|评测]]集来量进步。",
+    "[[distillation|蒸馏]]：让学生在老师保存的[[trajectory|轨迹]]上，学会匹配老师在每一步的选择概率。缺点是学生自己犯错后会走到训练集里没有的局面。",
+    "在线蒸馏（on-policy）：让学生自己跑 [[rollout|rollout]]，再请老师在学生到达的每个局面给出目标概率，用 [[kl|KL]] 衡量差距来训练，每一步都有信号，缓解了[[credit-assignment|功劳分配]]难题。",
+    "自我[[distillation|蒸馏]]（OPSD）：老师就是起始模型的冻结副本，只是额外看到一个已验证的正确解，从而在学生的[[trajectory|轨迹]]局面上给出更好的目标。",
+    "收尾三条：给出有用的反馈（分好[[credit-assignment|功劳]]）、让更新稳定（知道数据来自哪个 [[policy|策略]]、限制幅度）、让 [[reward|奖励]]可靠（难度合适、[[verifier|验证]]真正想要的行为）。"
+   ],
+   "points_en": [
+    "When the student almost never succeeds, [[rl|RL]] gets no signal. Warm-start from a teacher's successful demonstrations (much like [[sft|SFT]]), practice tasks it sometimes gets right, and raise difficulty step by step. That is a curriculum, measured against a fixed [[evaluation|evaluation]] set.",
+    "[[distillation|Distillation]]: on a teacher's saved [[trajectory|trajectories]], train the student to match the teacher's action probabilities at each step. The weakness is that the student's own mistakes lead to situations missing from that data.",
+    "On-policy distillation: the student generates its own [[rollout|rollouts]], and the teacher supplies target probabilities at each situation the student reaches, trained with a [[kl|KL]] mismatch, so every step gives a signal and the [[credit-assignment|credit assignment]] problem eases.",
+    "Self-[[distillation|distillation]] (OPSD): the teacher is a frozen copy of the starting model that also sees a verified solution, so it gives better targets at the situations in the student's own [[trajectory|trajectory]].",
+    "Three takeaways: give useful feedback (assign [[credit-assignment|credit]] well), keep updates stable (know which [[policy|policy]] made the data and cap the step size), and keep [[reward|rewards]] reliable (right difficulty, [[verifier|verify]] the behavior you actually want)."
+   ]
+  }
+ ],
+ "key_terms": [
+  "credit-assignment",
+  "value-function",
+  "reward-hacking",
+  "verifier",
+  "ppo",
+  "grpo",
+  "dapo",
+  "kl",
+  "distillation",
+  "exploration"
+ ],
+ "check_zh": [
+  "只有“全过 / 不全过”的最终奖励时，为什么很难知道哪一步做得好？组内比较和价值函数各自怎么缓解这个问题？",
+  "以一个用“构建 + 测试”给编程 Agent 打分的评分器为例：什么情况算假阴性，什么情况算假阳性？各自会让评测结论出什么错？",
+  "异步训练为什么会产生“旧数据”？裁剪比例想防止的是什么？"
+ ],
+ "check_en": [
+  "With only a pass/fail final reward, why is it hard to tell which step was good? How do group comparison and a value function each help?",
+  "Take a grader that scores a coding agent by build plus tests: what would count as a false negative and a false positive, and how would each mislead the eval results?",
+  "Why does asynchronous training create stale data, and what is clipping the ratio meant to prevent?"
+ ],
+ "watch_zh": "最值得暂停的是第 36–47 页：验证器的假阴性、假阳性和编程 Agent 的作弊捷径，几乎可以原样当作审查任何 Agent 评分器的清单。第 22–35 页的重要性采样和各算法公式比较密，第一遍可以只记住“旧数据要加权、更新要限幅”。",
+ "watch_en": "Pause on pages 36–47: verifier false negatives, false positives and coding-agent shortcuts, which work almost as-is as a checklist for auditing any agent grader. Pages 22–35 on importance sampling and algorithm formulas are dense; on a first pass just remember that stale data needs reweighting and updates need capping."
+}

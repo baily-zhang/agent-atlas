@@ -1,0 +1,207 @@
+{
+ "code": "2b",
+ "tldr_zh": "Agent 的很多任务结构是重复的，这节课讨论怎样把经验存成上下文之外、可检查可编辑的“外部产物”：记忆（自己经历过的事实、教训、整段轨迹）和技能（可复用的做法，可以是文字也可以是代码）。技能可以由人写，也可以由 Agent 从成功或失败中归纳；代码技能可测试、可组合、步数更少，但更死板。最后讨论技能的完整生命周期：判断、归纳、准入、检索、修补和淘汰，以及这些决定该由人还是 Agent 来做。",
+ "tldr_en": "Many agent tasks share structure, and this lecture asks how to store experience as inspectable, editable artifacts outside the context window: memories (facts, lessons and whole trajectories from the agent's own runs) and skills (reusable ways of acting, as text or code). Skills can be written by people or induced by the agent from successes and failures; code skills are testable, composable and use fewer steps, but are more brittle. It ends with the full skill lifecycle (judge, induce, admit, retrieve, repair, retire) and who should own each decision, human or agent.",
+ "why_zh": "团队给编程 Agent 写的 AGENTS.md 和 skills 正是这节课说的“人写的技能”。SkillsBench 显示技能平均有帮助，但在部分任务上有害、塞太多还会变差，所以应该逐个测量 skill 的增益，OpenHands 维护代码审查 skill 的闭环可以直接借用。",
+ "why_en": "The AGENTS.md files and skills teams write for coding agents are exactly the human-authored skills in this lecture. SkillsBench shows skills help on average but hurt on some tasks and degrade when too many are loaded, so measure each skill's gain; the OpenHands loop for maintaining a code-review skill is a ready template.",
+ "sections": [
+  {
+   "title_zh": "问题：任务里的结构会反复出现",
+   "title_en": "The problem: structure recurs across tasks",
+   "pages": [
+    2,
+    6
+   ],
+   "points_zh": [
+    "两个网店任务（把耳机加入心愿单、查键盘价格区间）前半段几乎一样：进店、找搜索框、输入、搜索，只有结尾不同。今天的三个问题是：共享结构用文字还是代码表示？怎样从经验中归纳出来？什么时候该取用、检查、修改或遗忘？",
+    "改进 Agent 有三个地方：[[context-window|上下文窗口]]（上节课，保真但贵、噪声多）、外部产物（本节课，可检查可编辑可移植，但要有人归纳和维护）、模型权重（之后的 [[sft|SFT]] 课，改得深但慢且不透明）。",
+    "经验分三种：整段经历（完整[[trajectory|轨迹]]，适合以后要原样重来时）、事实（比如某家店只在单个商品页上才显示价格）、技能（一套可重复的操作模式）。",
+    "[[memory|记忆]]和[[skills|技能]]的区别：记忆来自 Agent 自己的交互；技能是关于“怎么做”的可复用知识，可以是人写的清单，也可以是 Agent 从自己的成功中归纳出来的。",
+    "技能有两条来源：人写的（意图和出处清楚，但要专家花时间写和维护）和 Agent 学的（能发现人没想到的做法，难点在判断结果、验证和筛选）。"
+   ],
+   "points_en": [
+    "Two store tasks (add headphones to a wish list, find a keyboard price range) share almost the same first half: go to the store, find the search box, type, search; only the ending differs. The lecture asks three things: whether to store that shared part as prose or as a program, how an agent can pull it out of its own experience, and when a stored piece should be used, checked, changed or thrown away.",
+    "There are three places to improve an agent: the [[context-window|context window]] (last lecture; faithful but costly and noisy), external artifacts (this lecture; inspectable, editable, portable, but someone must induce and maintain them), and model weights (the later [[sft|SFT]] lecture; deep but slow and opaque).",
+    "Experience comes in three kinds: an episode (a full [[trajectory|trajectory]], useful if the exact sequence will matter again), a fact (say, that a shop lists prices solely on each item's own page), and a skill (a repeatable pattern of actions).",
+    "[[memory|Memory]] versus [[skills|skill]]: memory comes from the agent's own interactions; a skill is reusable knowledge about how to act, either a checklist a person wrote or something the agent induced from its own successes.",
+    "Skills come from two pathways: authored by people (clear intent and provenance, but expert time to write and maintain) or learned by the agent (can discover what people did not, but needs outcome judging, verification and curation)."
+   ]
+  },
+  {
+   "title_zh": "人写的技能：文件结构与渐进式披露",
+   "title_en": "Authored skills: package layout and progressive disclosure",
+   "pages": [
+    7,
+    11
+   ],
+   "points_zh": [
+    "什么时候值得写成[[skills|技能]]：你发现自己每次都在对话里重复同一段要求（比如代码审查的格式和检查项）。技能就是一个文件夹：一份必需的 SKILL.md，加上可选的脚本、参考文档和素材。",
+    "[[progressive-disclosure|渐进式披露]]分三层：名字和描述永远加载；SKILL.md 正文在 Agent 决定用它时才加载；附带的文件只在真正读取时才进来。像图书馆先给你目录卡，需要哪本再去书架拿。",
+    "以 Hermes Agent 这个 [[harness|harness]] 为例，[[system-prompt|系统提示词]]里只放所有技能的索引（名字和一句话描述，约 3K Token），并要求模型只要有相关技能就先加载。",
+    "加载靠[[tool-call|工具调用]]：调用查看技能的工具，正文作为工具结果进入上下文；运行技能里的脚本时，只有脚本的输出进来，脚本代码本身不进上下文；参考文档同样按需读取。作业 1 也要求实现技能加载。",
+    "启示：skill 的描述决定它会不会被触发，正文要短而聚焦，重活交给脚本，这样既省[[context-window|上下文]]又更可靠。"
+   ],
+   "points_en": [
+    "When is something worth making a [[skills|skill]]? When you notice yourself repeating the same request in every conversation (say, a code-review format and checklist). A skill is a folder: a required SKILL.md plus optional scripts, references and assets.",
+    "[[progressive-disclosure|Progressive disclosure]] has three levels: names and descriptions are always loaded; the SKILL.md body loads only when the agent decides to use it; bundled files come in only when actually read. Like a library giving you the catalog card first and fetching the book only when you ask. It saves [[token|tokens]] up front.",
+    "In the Hermes Agent [[harness|harness]], the [[system-prompt|system prompt]] holds only an index of skills (names and one-line descriptions, about 3K tokens) and tells the model to load any relevant skill first.",
+    "Loading happens through [[tool-call|tool calls]]: calling the skill-view tool brings the body in as a tool result; running a bundled script brings in only its output, never the script code; reference docs are read on demand. Assignment 1 also asks you to implement skill loading.",
+    "Takeaway: a skill's description decides whether it gets triggered, and the body should be short and focused, with heavy work pushed into scripts. That saves [[context-window|context]] and is more reliable."
+   ]
+  },
+  {
+   "title_zh": "技能到底有多大用：SkillsBench 与维护闭环",
+   "title_en": "How much skills help: SkillsBench and a maintenance loop",
+   "pages": [
+    12,
+    15
+   ],
+   "points_zh": [
+    "SkillsBench 用 87 个真实工作任务、覆盖 8 个领域，每个任务配一组人挑好的技能，在 18 种“模型 + harness”组合上对比“不给技能”和“给技能”的[[benchmark|基准]]成绩。",
+    "结果：技能把平均通过率从 33.9% 提到 50.5%。聚焦的技能收益更大：配 1–3 个技能的任务比配 4 个以上的提升更多，SKILL.md 更短的也收益更大。",
+    "但在 87 个任务里有 13 个，技能反而让结果变差：技能可能把 Agent 从原本更好的默认做法上带偏。",
+    "技能来源有三种：harness 自带的；人自己写或从别处安装的（放在仓库的技能目录下）；Agent 自己写的（比如 Hermes 有管理技能的工具，OpenHands 有一个命令能把刚完成的流程起草成技能）。[[openhands|OpenHands]] 的建议是别从零写，在 Agent 刚完成一个想重复的流程后立刻生成，再测几次。",
+    "维护案例：[[openhands|OpenHands]] 在自家仓库每个 PR 上运行[[code-review|代码审查]]技能，合并后用 [[llm-judge|LLM 评委]]统计人类采纳了多少条建议；再让模型做[[error-analysis|错误分析]]，找出反复出现的问题（无视仓库惯例约 15%、放过严重缺陷约 10%），然后据此修改 SKILL.md。"
+   ],
+   "points_en": [
+    "SkillsBench is a [[benchmark|benchmark]] of 87 tasks drawn from real work in 8 fields. People pick the skill bundle for each task, and the main test runs every task with and without those skills on 18 model–harness pairings.",
+    "Result: with skills, the average pass rate went from 33.9% up to 50.5%. Narrow skills pay off more: tasks given one to three skills gained more than tasks given four or more, and shorter SKILL.md files were linked to bigger gains.",
+    "But on 13 of the 87 tasks, skills made things worse: a skill can pull the agent away from a better default strategy.",
+    "Skills come from three sources: bundled with the harness; written or installed by a person (checked into the repo's skills folder); or created by the agent (Hermes has a skill-management tool; OpenHands has a command that drafts a skill from the workflow just finished). [[openhands|OpenHands]] advises against starting from a blank page: have the agent draft the skill right after it finishes a job you expect to do again, then try it out several times.",
+    "Maintenance case: [[openhands|OpenHands]] runs a [[code-review|code-review]] skill on every PR in its own repos, and after merging an [[llm-judge|LLM judge]] counts how many suggestions humans kept. A model then does [[error-analysis|error analysis]] to find recurring problems (ignoring repo conventions about 15%, approving PRs with a critical flaw about 10%), and SKILL.md is revised accordingly."
+   ]
+  },
+  {
+   "title_zh": "记忆：事实、教训与整段经历",
+   "title_en": "Memory: facts, lessons and episodes",
+   "pages": [
+    16,
+    20
+   ],
+   "points_zh": [
+    "外部[[memory|记忆]]的读和写都是 Agent 自己发出的[[tool-call|工具调用]]，它决定什么时候存、什么时候查。第 17 页是图，细节看视频。",
+    "新信息进来时要处理冲突，通常有四种操作：新增（还没有类似的）、更新（新消息改变了旧记忆）、删除（新消息否定了旧记忆）、不动（已经存过或无关）。",
+    "记住对轨迹的反馈：Agent 先试一次，评估器判断对错，再让模型写一段反思（比如“题目问的是一系列战役，我只答了一场”），带着反思重做同一题就答对了。这个思路和 [[self-improve|自我改进的 Agent]] 相关。",
+    "相似轨迹作为示例：把成功和失败的整段[[trajectory|轨迹]]（有时先改写、标注）存进一个池子，遇到新任务时由[[retriever|检索器]]按[[embedding|向量嵌入]]找最相似的几条，当作少样本示例放进提示词，本质上是一种 [[rag|RAG]]。池子可以离线收集、边做边长，或提前手写。"
+   ],
+   "points_en": [
+    "Reads and writes to external [[memory|memory]] are [[tool-call|tool calls]] the agent issues itself, so it decides when to store and when to look up. Page 17 is a figure; see the video.",
+    "New information can conflict with what is stored, handled by four operations: add (nothing similar yet), update (new messages change an old memory), delete (new messages contradict it) and no-op (already stored or irrelevant).",
+    "Remembering feedback on trajectories: the agent tries once, an evaluator judges the result, then the model writes a reflection (in the slide's example, it realizes it gave one battle when the question wanted a whole campaign), and retrying with that note gets it right. This relates to [[self-improve|self-improving agents]].",
+    "Similar trajectories as examples: keep whole [[trajectory|trajectories]], both wins and losses, possibly cleaned up and labeled first. For a new task, a [[retriever|retriever]] finds the closest ones by [[embedding|embedding]] similarity and puts them in the prompt as worked examples. This is essentially [[rag|RAG]]. The pool can be collected offline, grown while working, or hand-written in advance."
+   ]
+  },
+  {
+   "title_zh": "归纳技能：从成功经历里抽出可复用的片段",
+   "title_en": "Inducing skills: extracting reusable chunks from successes",
+   "pages": [
+    21,
+    28
+   ],
+   "points_zh": [
+    "技能就是任务里可复用的一块：“搜索某商品”可以直接复用，“报价格区间”则是在它后面再加几步。关键问题是用文字还是代码来表示。",
+    "程序归纳有很长的研究脉络：Voyager 在 Minecraft 里逐步积累能互相调用的函数；DreamCoder 和 Stitch 从一堆已解出的程序里压缩出共用函数；LAPS、LILO 用自然语言描述来引导归纳，并让 LLM 给函数命名、写文档。",
+    "在线归纳的评测设定：任务一个接一个到来，每做成一个就更新技能库，下一个任务就能用上；指标是到目前为止所有任务的累计[[success-rate|成功率]]。",
+    "技能的生命周期分三段：学习（经历 → 判断 → 归纳 → 准入）、使用（检索 → 执行 → 产生结果）、维护（新增 → 修补 → 淘汰）。",
+    "文字型技能的归纳流程：拿一段经历，先让判断器（一个 [[llm-judge|LLM 评委]]）猜最终状态对不对；判为成功的，再用少样本提示让模型抽出可复用的工作流，把具体值换成变量名，存入[[memory|记忆]]。这正是 Agent Workflow Memory 一类方法的做法。第 28 页（跨任务的累积效果）只有标题，看视频。"
+   ],
+   "points_en": [
+    "A skill is a piece of one task that another task can borrow: the product-search steps carry over unchanged, and the price-range task just tacks a few steps onto them. The key question is whether to represent it as text or code.",
+    "Program induction has a long lineage: Voyager grew a library of functions in Minecraft that call earlier ones; DreamCoder and Stitch compress shared functions out of a corpus of solved programs; LAPS and LILO use natural-language descriptions to guide induction and have an LLM name and document each function.",
+    "The online induction setting: tasks arrive one by one, every success updates the skill library before the next task, and the metric is cumulative [[success-rate|success rate]] over all tasks so far.",
+    "A skill's lifecycle has three phases: learn (episode, judge, induce, admit), use (retrieve, act, get outcomes) and maintain (add, repair, retire).",
+    "Inducing a text skill: take an episode, have a judge (an [[llm-judge|LLM judge]]) predict whether the final state is correct, and if so use few-shot prompting to extract a reusable workflow with concrete values replaced by variable names, then store it in [[memory|memory]]. This is how methods like Agent Workflow Memory work. Page 28 (cross-task compounding) has only a title; see the video."
+   ]
+  },
+  {
+   "title_zh": "文字技能 vs 代码技能",
+   "title_en": "Text skills versus code skills",
+   "pages": [
+    29,
+    36
+   ],
+   "points_zh": [
+    "文字技能是一段提示加示例：好处是灵活，Agent 会根据眼前页面调整；坏处是 Agent 还得自己一步步发出每个底层动作，等于照抄改写。",
+    "代码技能是一个函数，可以直接当工具调用：能先跑一遍测试再入库、技能可以调用技能形成层级、一次调用顶替多步模型操作；缺点是死板，页面变了它照样按原样执行。这是 [[code-as-action|用代码当动作]]思想在技能上的延伸。",
+    "代码技能的准入可以用 lint 和[[unit-test|测试]]把关，例如发现某个参数定义了却没用，就让模型修改；还可以先练习一遍，由[[reward-model|奖励模型]]看动作和[[screenshot|截图]]判断成功才入库。",
+    "效果：幻灯片展示一个例子，没有记忆时跑满 50 步上限，有代码技能只要 4 步。在有重复结构的网页任务上，达成的检查点比例从无记忆 41.3%、文字技能 59.5% 提到代码技能 80.2%，平均步数从 24.5 降到 15.0。",
+    "能不能跨网站通用？在一个网站上归纳的技能，换到另一个网站可能失效（比如一个用下拉框排序、另一个用侧边栏）。PolySkill 的做法是定义统一接口，组合逻辑只写一次，每个网站只实现底层动作。",
+    "背后的取舍：固定在产物里的行为越多，就越高效、越好测试，但网站或任务一变就越容易坏；留给模型临场发挥的越多，越灵活，但要多花步数。"
+   ],
+   "points_en": [
+    "A text skill is a prompt plus examples. It is flexible, since the agent bends it to whatever page it is looking at, but the agent must still spell out each small click and keystroke on its own.",
+    "A code skill is a function usable as a tool. It can be tested before storing, skills can call skills to form a hierarchy, and one call replaces many model steps. The downside is rigidity: it does exactly what it says even after the page changes. This extends the idea of [[code-as-action|code as action]] to skills.",
+    "Admitting a code skill can go through linting and [[unit-test|tests]] (for example, flagging a parameter that is defined but never used, then having the model revise), or a practice run where a [[reward-model|reward model]] checks actions and [[screenshot|screenshots]] before the skill is stored.",
+    "Results: in one example on the slide, the agent without memory hit the 50-step cap while code skills took 4 steps. On web tasks with repeated structure, checkpoints reached rose from 41.3% (no memory) to 59.5% (text skills) to 80.2% (code skills), and steps per task fell from 24.5 to 15.0.",
+    "Do skills transfer across sites? A skill induced on one site can break on another (one sorts with a dropdown, another with a sidebar). PolySkill defines a shared interface: compositions are written once, and each site implements only the primitive actions.",
+    "The trade-off underneath: the more behavior you freeze into the stored artifact, the more efficient and testable it becomes, and the more likely it is to break when the website or task shifts. Leaving more to the model keeps it adaptable but costs extra steps."
+   ]
+  },
+  {
+   "title_zh": "技能的生命周期：从失败中学、判断器、检索与淘汰",
+   "title_en": "The skill lifecycle: failures, judges, retrieval and pruning",
+   "pages": [
+    37,
+    42
+   ],
+   "points_zh": [
+    "从失败中学：一次找索尼耳机的任务，因为搜索词太宽泛，结果有几千条，一页页翻到步数用完也没回答。归纳出的策略包括：先收紧搜索词、调大每页显示数量、用侧边栏筛选。",
+    "失败对不同记忆类型作用不同：对归纳“策略”很有帮助（[[reasoningbank|ReasoningBank]]），对存整段轨迹或工作流帮助不大；幻灯片提出的疑问是：“不该怎么做”的示范是不是本来就不适合拿来模仿？第 39 页的具体对比在图里，看视频。",
+    "判断器准不准有多重要？研究者把真实标签按固定概率翻转来模拟不同质量的判断器。结论：效果确实依赖判断器准确率，但在相当宽的质量范围内都还能带来提升。",
+    "检索太多反而有害：多取几条经验可能让表现下降，因为有些经验不相关，模型能有效利用的信息也有限。SkillsBench 对人写技能也发现了同样的现象。",
+    "记忆要定期整理：TroVE 会删掉使用次数太少的函数（阈值随见过的样本数缓慢增长）。另有研究指出，一个技能可能帮了一类任务却伤了另一类。"
+   ],
+   "points_en": [
+    "Learning from failure: in a task to find Sony headphones, a vague query returned thousands of results, and the agent paged through until it ran out of steps without answering. The induced strategies: tighten the query first, raise the number of items per page, and use the sidebar filters.",
+    "Failures help some memory types more than others: they help a lot when inducing strategies ([[reasoningbank|ReasoningBank]]) but less when storing whole trajectories or workflows; the slide asks whether that is because showing what not to do makes a poor demonstration. The comparison on page 39 is in a figure; see the video.",
+    "How much does judge accuracy matter for [[evaluation|evaluating]] episodes? Researchers simulated judges by flipping true labels with a fixed probability. Performance does depend on judge accuracy, but improvement holds across a wide range of judge quality.",
+    "Over-retrieval hurts: pulling in more experiences can lower performance, because some are irrelevant and the model can only make use of so much. SkillsBench found the same with human-curated skills.",
+    "Memory needs consolidation: TroVE drops functions used too rarely (the threshold grows slowly with the number of examples seen). Other work notes that a skill helping one task type can hurt another."
+   ]
+  },
+  {
+   "title_zh": "训练技能归纳器，以及该由谁来做决定",
+   "title_en": "Training the skill inducer, and who should decide",
+   "pages": [
+    43,
+    46
+   ],
+   "points_zh": [
+    "难点在于[[credit-assignment|功劳分配]]：任务 1 的[[reward|奖励]]只说明任务 1 成没成，看不出“把一部分解法存成技能”值不值，只有后面的任务复用了才知道。",
+    "解决办法是把后续任务放进同一个训练样本：一次 [[rollout|rollout]] 包含两个相关任务（SAGE），或者一条长轨迹（AgeMem），并额外奖励“两个任务都成功且后一个复用了技能”。幻灯片的 AppWorld 结果里，只看结果是 55.4，奖励成功复用后是 60.7。",
+    "讨论题：存整段经历还是通用技能？灵活指导还是固定执行？复用旧的还是探索新的？只增不删还是合并删除？",
+    "每个决定该归谁？大致是：做法已经有人知道、出错代价高或涉及规范、需要有人担责时，交给人；做法只能在尝试中摸索出来、结果又便宜好验证时，交给 Agent。这和[[human-in-the-loop|人在回路中]]的思路一致。"
+   ],
+   "points_en": [
+    "The hard part is [[credit-assignment|credit assignment]]: task 1's [[reward|reward]] tells you if task 1 worked, but it cannot tell you whether storing a piece of that solution paid off; that only shows up when some later task reuses it.",
+    "The fix is to put the later task inside the same training example: one [[rollout|rollout]] with two related tasks (SAGE) or one long trajectory (AgeMem), with a bonus when both succeed and the second reuses the skill, then train with [[rl|RL]]. In the slide's AppWorld results, outcome-only reward scored 55.4 and rewarding successful reuse scored 60.7.",
+    "Discussion questions: store exact episodes or general skills? Flexible guidance or committed execution? Reuse what exists or explore and replace? Only grow the memory, or also merge and delete?",
+    "Who should own each decision? Roughly: people, when the know-how already exists, when mistakes are costly or a matter of policy, or when someone must be accountable; the agent, when the skill has to be discovered by trying things and results are cheap to check. This fits the [[human-in-the-loop|human-in-the-loop]] idea."
+   ]
+  }
+ ],
+ "key_terms": [
+  "skills",
+  "memory",
+  "progressive-disclosure",
+  "reasoningbank",
+  "code-as-action",
+  "trajectory",
+  "self-improve",
+  "llm-judge",
+  "benchmark",
+  "credit-assignment"
+ ],
+ "check_zh": [
+  "记忆和技能有什么区别？以编程 Agent 为例各举一个，说明它该存成整段经历、事实、文字技能还是代码技能。",
+  "SkillsBench 说技能平均有用，那为什么还会在一些任务上帮倒忙？这对团队测试自己写的 skills 意味着什么？",
+  "为什么训练 Agent“该不该存技能”很难给奖励？SAGE 一类方法是怎么绕过去的？"
+ ],
+ "check_en": [
+  "What is the difference between a memory and a skill? Using a coding agent, give one example of each, and say whether it should be stored as an episode, a fact, a text skill or a code skill.",
+  "If SkillsBench shows skills help on average, why do they still hurt on some tasks? What does that mean for how a team should test the skills it writes?",
+  "Why is it hard to reward an agent for deciding to save a skill? How do methods like SAGE get around this?"
+ ],
+ "watch_zh": "最值得暂停的是第 9–15 页（技能的文件结构、渐进式披露、SkillsBench 数字和 OpenHands 的维护闭环），这一段几乎可以直接用在编写 AGENTS.md 和 skills 上。第 23 页的程序归纳历史和第 43 页的训练细节可以快进。第 17、28、34–35、39–41 页多为图表，讲义没有数字，要靠视频。",
+ "watch_en": "Pause on pages 9–15 (skill package layout, progressive disclosure, SkillsBench numbers and the OpenHands maintenance loop); this stretch applies almost directly to writing AGENTS.md files and skills. Skim the program-induction history on page 23 and the training details on page 43. Pages 17, 28, 34–35 and 39–41 are mostly figures with no numbers in the slide text, so rely on the video."
+}

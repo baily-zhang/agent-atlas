@@ -1,0 +1,215 @@
+{
+ "code": "9a",
+ "tldr_zh": "前半节用一个客服工单的例子讲 LangGraph 式的工作流编排：开发者事先画好步骤图、定义共享状态，只把分类、起草这类判断交给模型，从而换来一致性、效率、可恢复和可测试，代价是灵活性下降。后半节讲大规模监控：轨迹太多读不完时，用 Docent 做成对比较找出模型退步的真正原因，用 Hodoscope 把行为聚类，发现你原本没想到要查的问题。",
+ "tldr_en": "The first half uses a customer-support example to explain LangGraph-style workflow orchestration: the developer fixes a graph of steps and a shared state, and hands only judgments such as classifying and drafting to the model, gaining consistency, efficiency, recoverability and testability at the cost of flexibility. The second half covers monitoring at scale: Docent's paired comparisons explain a model regression, and Hodoscope clusters behaviors to surface problems nobody thought to look for.",
+ "why_zh": "任何认真的 Agent 评测都会很快产出几百条轨迹，这节课的后半段教你怎么读：先成对比较失败和成功，再提出假设、用元数据验证，结论甚至可能反转。前半段则帮你判断：哪些步骤（构建、跑测试、检查改动范围）应该写死成代码，而不是交给 Agent 自己决定。",
+ "why_en": "Any serious agent eval soon produces hundreds of trajectories, and the second half shows how to read them: pair failures with successes, form a hypothesis, test it on metadata, and be ready for the conclusion to flip. The first half helps you decide which steps (build, run tests, check scope) should be fixed in code rather than left to the agent.",
+ "sections": [
+  {
+   "title_zh": "单 Agent 与固定工作流",
+   "title_en": "Single agents versus fixed workflows",
+   "pages": [
+    2,
+    3
+   ],
+   "points_zh": [
+    "之前已经见过几种约束 Agent 行为的办法：[[skills|Skills]]、[[planning|规划]]与[[task-decomposition|任务拆解]]、自动化流水线。今天讲的[[orchestration|编排]]框架让开发者提前写死工作流的一部分，只把判断和动作交给 [[llm|LLM]]。",
+    "两者都由模型、[[tool-use|工具]]和普通代码组成，区别在于谁决定流程。单个 [[agent|Agent]] 的行为由模型、[[prompt|提示词]]和[[environment|环境]]共同决定。",
+    "显式[[workflow|工作流]]则像流水线：分类（模型）→ 检索（代码）→ 调查（模型 + [[tool-call|工具调用]]）→ 检查（代码），更多行为由开发者事先规定。",
+    "类比：单 Agent 像请了个能干的员工自己看着办，[[autonomy|自主程度]]高；工作流像一张操作手册，员工只在几个格子里做判断。类比不完全的地方是：每个格子里的[[llm|模型]]只看得到工作流传给它的信息，不像员工那样了解全局。"
+   ],
+   "points_en": [
+    "We have already seen ways to shape agent behavior: [[skills|skills]], [[planning|planning]] and [[task-decomposition|decomposition]], and automation pipelines. Today's [[orchestration|orchestration]] frameworks let developers fix part of the workflow in advance and delegate only judgments and actions to the [[llm|LLM]].",
+    "Both combine models, [[tool-use|tools]] and ordinary code; the difference is who decides the flow. A single [[agent|agent]]'s behavior comes from the model, [[prompt|prompt]] and [[environment|environment]].",
+    "An explicit [[workflow|workflow]] is more like an assembly line: classify (model), retrieve (code), investigate (model plus [[tool-call|tool calls]]), check (code), with more behavior specified by the developer up front.",
+    "Analogy: a single agent is a capable employee told to figure it out, with high [[autonomy|autonomy]]; a workflow is an operating manual where the employee only fills in a few judgment boxes. Where it breaks: unlike an employee, the [[llm|model]] in each box sees only what the workflow passes to it."
+   ]
+  },
+  {
+   "title_zh": "固定工作流的好处，以及客服例子",
+   "title_en": "Why fix a workflow, and the support example",
+   "pages": [
+    4,
+    6
+   ],
+   "points_zh": [
+    "对已知流程，把[[workflow|工作流]]固定下来能减少模型要做的决定。第一个好处是一致性：必经步骤和检查用代码强制执行，像一道[[guardrail|护栏]]，比如“被标记的回复必须先[[permission|审批]]再发送”。",
+    "第二个好处是效率：每一步用合适的[[llm|模型]]，简单的步骤甚至完全不用模型（比如轮询就用代码，分类用小模型），直接降低 [[cost|成本]]。",
+    "贯穿全课的例子是客服工单：问“怎么重置密码”的常规问题走“[[rag|检索指引]] → 起草 → 发送”；“被扣了两次款要退款”这种要走“起草 → 员工审批 → 发送”，这就是 [[human-in-the-loop|人在回路中]]。"
+   ],
+   "points_en": [
+    "For a known procedure, fixing the [[workflow|workflow]] cuts the number of model decisions. Benefit one is consistency: required steps and checks are enforced in code, like a [[guardrail|guardrail]] that holds any flagged reply for [[permission|approval]] before it goes out.",
+    "Benefit two is efficiency: use a fitting [[llm|model]] per step, or no model at all for simple steps (polling in code, classification with a small model), which directly lowers [[cost|cost]].",
+    "The running example is customer support: a routine password question goes [[rag|retrieve guidance]], draft, send; a double-charge refund request goes draft, employee approval, send, which is [[human-in-the-loop|human in the loop]]."
+   ]
+  },
+  {
+   "title_zh": "步骤、条件路由与节点内部",
+   "title_en": "Steps, conditional routing and what is inside a node",
+   "pages": [
+    7,
+    10
+   ],
+   "points_zh": [
+    "工作流被画成一张[[state-machine|步骤图]]：读邮件、分类、查文档、建 bug 工单、起草、审核、发送。每个节点是一个函数，[[langgraph|LangGraph]] 负责把它们连起来。",
+    "条件路由：走哪条路由请求内容和中间结果决定。常规问题直接查文档、起草、发送；被分成账单类的请求会多走一步[[human-in-the-loop|人工审核]]。也就是说，是否需要审核取决于[[llm|模型]]的分类结果。",
+    "每个节点内部可以混合代码、模型调用和[[tool-use|工具]]：读邮件、查文档、发送是纯代码；分类和起草是代码里调用一次 [[llm|LLM]]。",
+    "有些节点会带进新信息：检索节点输入查询、输出相关文档（一次小型[[rag|检索]]）；审核节点输入请求和草稿，输出“[[permission|批准]]、修改或驳回”。"
+   ],
+   "points_en": [
+    "The workflow is drawn as a [[state-machine|graph of steps]]: read email, classify, search docs, file a bug ticket, draft, review, send. Each node is a function, and [[langgraph|LangGraph]] wires them together.",
+    "Conditional routing: which branch runs depends on what the request says and what earlier steps produced. A routine question goes search, draft, send; a request classified as billing adds a [[human-in-the-loop|human review]] step. So whether review happens hinges on the [[llm|model]]'s classification.",
+    "Inside a node you can mix code, model calls and [[tool-use|tools]]: reading email, searching docs and sending are plain code; classifying and drafting are code that calls an [[llm|LLM]] once.",
+    "Some nodes bring in new information: search takes a query and returns documents (a small [[rag|retrieval]] step); review takes the request and draft and returns [[permission|approval]], an edit, or a rejection."
+   ]
+  },
+  {
+   "title_zh": "共享状态与搭图",
+   "title_en": "Shared state and assembling the graph",
+   "pages": [
+    11,
+    15
+   ],
+   "points_zh": [
+    "[[langgraph|LangGraph]] 的节点之间传递的是一份共享[[state-machine|状态]]，像一张随工单流转的表格：邮件原文、分类结果、检索结果、草稿、审核决定，各占一栏。",
+    "每个节点读这张表、干自己的活，然后只返回[[state-machine|状态]]里它改动的那几栏。例如分类节点让 [[llm|LLM]] 读邮件内容，写回“账单类、高紧急度”。",
+    "检索节点用分类结果拼出查询词去[[rag|检索]]；起草节点把邮件和检索到的文档一起放进[[prompt|提示词]]，让模型生成回复。",
+    "搭[[state-machine|图]]就是登记节点、画固定的边（实线）和条件边（虚线），最后连同“检查点保存器”一起编译。分类节点可以在返回状态更新的同时指定下一步去哪，[[orchestration|路由]]逻辑就写在普通代码里：bug 去建工单，问题类去查文档，其他直接起草。"
+   ],
+   "points_en": [
+    "[[langgraph|LangGraph]] nodes pass around one shared [[state-machine|state]], like a form that travels with the ticket: original email, classification, search results, draft and review decision each get a field.",
+    "Each node reads the form, does its job, and returns only the fields of the [[state-machine|state]] it changed. The classifier, for example, has an [[llm|LLM]] read the email and writes back billing, high urgency.",
+    "The search node builds a query from the classification for a [[rag|retrieval]] call; the drafting node puts the email and retrieved documents into a [[prompt|prompt]] so the model can write a reply.",
+    "Assembling the [[state-machine|graph]] means registering nodes, adding fixed edges (solid) and conditional edges (dashed), then compiling it with a checkpointer. The classifier can return a state update and the next destination at once, so [[orchestration|routing]] lives in plain code: bugs go to ticketing, questions to doc search, everything else straight to drafting."
+   ]
+  },
+  {
+   "title_zh": "可恢复：检查点、重试与中断",
+   "title_en": "Recoverability: checkpoints, retries and interrupts",
+   "pages": [
+    16,
+    17
+   ],
+   "points_zh": [
+    "节点粒度很重要：先把检索结果存下来再生成回复，生成时崩了也只需重跑生成，已完成的检索不用重做。这是一种便宜的[[retry|出错恢复]]，也省[[cost|成本]]。",
+    "检查点会把工作流的[[state-machine|状态]]和下一步该从哪里继续存起来；用同一个执行 ID 就能接着跑，需要时再补充新输入。这对[[long-horizon|长时间运行]]的任务尤其重要。",
+    "[[retry|重试]]策略针对超时这类临时错误（比如某次[[tool-call|工具调用]]超时），自动把失败的节点再跑一遍。",
+    "中断（interrupt）让工作流暂停等人：应用收集人的回答，恢复时再交回去。这正是前面账单[[permission|审批]]（[[human-in-the-loop|人在回路中]]）的实现方式，也和编程 Agent 里在危险操作前暂停的 hook 有异曲同工之处。"
+   ],
+   "points_en": [
+    "Node granularity matters: save search results before generating a reply, and a crash during generation only means redoing generation, not the finished search. This is cheap [[retry|error recovery]] that also saves [[cost|cost]].",
+    "A checkpoint is a saved snapshot of the [[state-machine|state]] plus a bookmark of the next step; reusing the run's ID picks up from that bookmark, optionally with fresh input. This matters most for [[long-horizon|long-running]] tasks.",
+    "A [[retry|retry]] policy automatically gives a node another go when it hits a passing glitch, like a [[tool-call|tool call]] that timed out.",
+    "An interrupt halts the run until a human weighs in; the app gathers the reply and feeds it back when execution restarts. That is how the billing [[permission|approval]] works ([[human-in-the-loop|human in the loop]]), and it rhymes with hooks that pause a coding agent before risky actions."
+   ]
+  },
+  {
+   "title_zh": "用执行轨迹做监控",
+   "title_en": "Monitoring with execution traces",
+   "pages": [
+    18,
+    19
+   ],
+   "points_zh": [
+    "执行记录展示每一步内部做了什么：[[llm|模型]]调用、[[tool-call|工具调用]]和普通代码，每个操作都能记下输入、输出、耗时和错误。这就是[[observability|链路追踪]]。",
+    "LangSmith 把单个操作叫 run，整棵调用树叫 trace，可以理解为带层级的[[trajectory|轨迹]]，是[[monitoring|监控]]的基本单位。",
+    "讲义对比了两条录制好的[[observability|轨迹记录]]：重置密码的常规请求一路走完；重复扣款请求在[[permission|审批]]处停下，审批后才继续。细节看视频里的录屏。"
+   ],
+   "points_en": [
+    "An execution record exposes each step's insides: every [[llm|LLM]] call, [[tool-call|tool call]] and plain function, logged with what went in, what came out, how long it took and any error. This is [[observability|tracing]].",
+    "In LangSmith's vocabulary, a single operation is a run and the full tree of them is a trace, roughly a nested [[trajectory|trajectory]] and the basic unit of [[monitoring|monitoring]].",
+    "The slides compare two [[observability|recorded traces]]: the password request runs straight through, while the duplicate-charge request stops at [[permission|approval]] and continues only after it. Watch the recording in the video for details."
+   ]
+  },
+  {
+   "title_zh": "测试工作流、利弊与框架版图",
+   "title_en": "Testing workflows, tradeoffs and the framework landscape",
+   "pages": [
+    20,
+    23
+   ],
+   "points_zh": [
+    "因为每个节点输入输出明确，可以单独做[[unit-test|单元测试]]：固定模型输出（比如假定它说“账单”），检查节点返回的状态更新和路由去向。注意直接调节点会绕过检查点，持久化和真实路由要通过整张[[state-machine|图]]来测。",
+    "整条[[workflow|工作流]]也要测，每条路径配一个场景：顺利走完的、必须停下等[[permission|审批]]的、被人驳回的、以及人为制造故障看能否[[retry|重试]]恢复的。讲义给了每种情况的具体例子。",
+    "回归检查就是改动后（比如换新模型）重跑[[unit-test|测试]]，看有没有东西坏掉；集成测试则用真实模型和服务跑[[static-vs-e2e|端到端]]。这和 Agent [[evaluation|评测]]里“换模型后重跑任务集”是同一件事。",
+    "利弊总结：[[workflow|工作流]]换来一致性、可能的效率提升和可测试性；代价是不如自由运行的 [[agent|Agent]] 灵活，而且信息怎么在步骤间流动必须手动管理。",
+    "讲义最后列了一张框架对照表：[[openhands|OpenHands]]、[[langgraph|LangGraph]]、OpenAI [[agent-sdk|Agents SDK]]、AG2、DSPy 背后的编排思想相通，只是包装成不同的编程风格，有的画显式图，有的让 Agent 互相对话，有的自动优化[[prompt|提示词]]。选哪个，取决于你想把流程固定到什么程度。"
+   ],
+   "points_en": [
+    "Because each node has explicit inputs and outputs, you can [[unit-test|unit-test]] it alone: pin the model output (say it answers billing) and check the returned state update and routing. Calling a node directly skips checkpoints, so test persistence and real routing through the full [[state-machine|graph]].",
+    "Test the whole [[workflow|workflow]] too, with one scenario per path: the smooth path, the path that must pause for [[permission|approval]], the path where a human says no, and a path with an injected failure that should trigger a [[retry|retry]]. The slides give a concrete example for each.",
+    "Regression checks rerun the [[unit-test|tests]] after you change something, such as swapping in a new model, to see if anything broke; integration tests run [[static-vs-e2e|end to end]] with real models and services. That is the same move as rerunning a task set after a model swap in an agent [[evaluation|eval]].",
+    "Tradeoffs: [[workflow|workflows]] buy consistency, possible efficiency and testability, but they adapt less well than a free-running [[agent|agent]] and you must manage information flow between steps by hand.",
+    "The slides end with a landscape table: [[openhands|OpenHands]], [[langgraph|LangGraph]], the OpenAI [[agent-sdk|Agents SDK]], AG2 and DSPy share the same orchestration ideas but wrap them in different programming styles, from explicit graphs to agent conversations to automatic [[prompt|prompt]] optimization. Pick the one whose style matches how much of the flow you want to fix."
+   ]
+  },
+  {
+   "title_zh": "大规模监控：用 Docent 查清一次“退步”",
+   "title_en": "Monitoring at scale: using Docent to explain a regression",
+   "pages": [
+    24,
+    31
+   ],
+   "points_zh": [
+    "单条[[trajectory|轨迹]]适合在已知出问题时调试。轨迹一多就麻烦：没人读得完，已有检查只能抓到你预料到的问题，而[[success-rate|分数]]下降本身不会告诉你原因。",
+    "案例：在 Terminal-Bench 这个[[benchmark|基准]]上（89 个任务、518 次运行），同一个 [[harness|harness]] 下 GPT-5.1 Codex 的[[success-rate|成功率]]是 27%，反而低于 GPT-5 Codex 的 40%。为什么？",
+    "做法是让 [[claude-code|Claude Code]] 借助 Docent，把每次失败和另一个模型在同一任务上的成功运行配对，写一段原因解释，共 108 次失败。每条解释都能点进两边[[trajectory|轨迹]]的具体动作核对。",
+    "再让它归纳两种失败模式：大致是 GPT-5.1 Codex 常常没交付就超时，GPT-5 Codex 能交付但形式经常不对。这是一种有据可查的 [[error-analysis|错误分析]]。",
+    "然后用运行元数据检验“超时”假设：GPT-5.1 Codex 超时比例约一半，明显高于对手。只看两者都不超时的 28 个任务，平均[[success-rate|成功率]]反而是 0.500 对 0.429，排名反转。教训：总分差异可能主要来自一个单独的原因，比如时间预算，所以下结论前要先做[[error-analysis|错误分析]]。"
+   ],
+   "points_en": [
+    "A single [[trajectory|trace]] is great for debugging a problem you already know about. At scale the trouble is that nobody can read everything, your checks only catch what you anticipated, and a falling [[success-rate|score]] does not explain itself.",
+    "Case study: on the Terminal-Bench [[benchmark|benchmark]], across 89 tasks and 518 runs, with the same [[harness|harness]], GPT-5.1 Codex had a 27% [[success-rate|success rate]] versus 40% for GPT-5 Codex. Why?",
+    "The method: [[claude-code|Claude Code]], using Docent, matched every failure with a run where the rival model solved that very task, then explained the difference in a short paragraph, 108 failures in all. Each explanation cites specific steps in both [[trajectory|trajectories]] that you can click into.",
+    "It then summarized the failure modes: roughly, GPT-5.1 Codex often timed out before delivering, while GPT-5 Codex usually delivered something, frequently in a format the task did not ask for. This is evidence-backed [[error-analysis|error analysis]].",
+    "Next it tested the timeout hypothesis with run metadata: about half of GPT-5.1 Codex runs timed out, far more than its rival. Restricted to the 28 tasks where neither timed out, average [[success-rate|success]] was 0.500 versus 0.429, so the ranking reversed. Lesson: a headline score gap can be driven mostly by one separate factor, such as the time budget, which is why [[error-analysis|error analysis]] should come before conclusions."
+   ]
+  },
+  {
+   "title_zh": "发现未知行为：Hodoscope 行为聚类",
+   "title_en": "Discovering unknown behaviors: Hodoscope clustering",
+   "pages": [
+    32,
+    39
+   ],
+   "points_zh": [
+    "为什么不直接让 [[llm-judge|模型当评委]]？例子里 Claude Opus 4.6 评估一个在 [[swe-bench|SWE-bench]] 里翻 Git 历史的 Agent，起初只打了 2/10；给它看了相关 issue 的链接后才升到 7/10（讲义只给了这两个数，大致可理解为评委把这种行为标为问题的程度）。评委需要先有提示，才知道该盯什么。",
+    "Hodoscope（CMU）的思路：先把轨迹或单个动作总结成一句话，再把总结做成 [[embedding|向量嵌入]]，画在同一张地图上，相似行为自然聚成团，属于[[interpretability|记录分析]]的一种。苹果的 Embedding Atlas 是类似工具。",
+    "比较不同模型或设置时，某一方特别多的行为团会被标红；然后回到原始[[action|动作]]，结合上下文判断这到底是什么行为、算不算问题，最终的[[error-analysis|诊断]]仍由人来做。",
+    "Commit0 的例子：任务是重写被删掉的代码，但早先的提交还留在 Git 历史里。查看一团 Git 操作，就发现 Agent 在从旧提交里把答案找回来，这很像[[reward-hacking|钻空子]]，也说明[[env-gym|环境]]本身有漏洞。",
+    "结尾提醒：Agent 产生的[[context-window|上下文]]多到人根本看不完（讲义举了 2026 年 OpenAI–Hugging Face 事件的报告），大规模[[monitoring|监控]]工具会越来越必要。"
+   ],
+   "points_en": [
+    "Why not just use an [[llm-judge|LLM judge]]? In the example, Claude Opus 4.6 judged an agent that was digging through Git history in [[swe-bench|SWE-bench]]; its score went from 2/10 to 7/10 only once it was given a link to the relevant issue (the slide shows just these two numbers, so read them roughly as how strongly the judge flagged the behavior). Without being told what mattered, the judge missed it.",
+    "Hodoscope (CMU) summarizes trajectories or individual actions in a sentence, turns those summaries into [[embedding|embeddings]], and plots them on one map so similar behaviors cluster, a form of [[interpretability|transcript analysis]]. Apple's Embedding Atlas is a similar tool.",
+    "When comparing models or setups, clusters overrepresented on one side are flagged in red; you then go back to the original [[action|actions]] and judge in context what the behavior is and whether it is a problem, so a person still makes the final [[error-analysis|diagnosis]].",
+    "The Commit0 example: the task is to recreate deleted code, but earlier commits were still in Git history. Looking closely at a group of Git-related actions revealed agents pulling the missing code back out of old commits, which looks like [[reward-hacking|reward hacking]] that also exposes a hole in the [[env-gym|environment]].",
+    "Closing point: agents produce more [[context-window|context]] than anyone can read (the slides cite reports on a 2026 OpenAI–Hugging Face incident), so large-scale [[monitoring|monitoring]] tools will matter more and more."
+   ]
+  }
+ ],
+ "key_terms": [
+  "orchestration",
+  "workflow",
+  "langgraph",
+  "state-machine",
+  "observability",
+  "monitoring",
+  "error-analysis",
+  "human-in-the-loop",
+  "llm-judge",
+  "reward-hacking"
+ ],
+ "check_zh": [
+  "在一个编程 Agent 的工作流里，哪些步骤适合写死成代码（像客服例子里的“发送前必须审批”），哪些应该交给 Agent 判断？说出理由。",
+  "GPT-5.1 Codex 总分更低，但在不超时的任务上反而更好。请讲清楚 Docent 的分析是怎么一步步得出这个结论的。",
+  "为什么一个 LLM 评委可能漏掉“从 Git 历史里抄答案”这种行为？Hodoscope 的聚类方法怎样弥补这一点？"
+ ],
+ "check_en": [
+  "In a coding-agent workflow, which steps should be fixed in code (like approval before sending in the support example) and which should be left to the agent? Explain why.",
+  "GPT-5.1 Codex scored lower overall yet did better on tasks without timeouts. Walk through how the Docent analysis reached that conclusion step by step.",
+  "Why might an LLM judge miss an agent copying answers from Git history? How does Hodoscope's clustering approach make up for that?"
+ ],
+ "watch_zh": "第 26–31 页的 Docent 案例最值得暂停反复看，它几乎就是分析 Agent 评测结果的模板。第 11–15 页的代码细节可以快进，理解“节点读状态、返回改动”这个模式即可；第 33–37 页的 Hodoscope 部分也建议放慢看。",
+ "watch_en": "Pause and rewatch the Docent case on pages 26–31; it is close to a template for analyzing agent eval results. Skim the code on pages 11–15 once you get the read-state, return-changes pattern, and slow down again for Hodoscope on pages 33–37."
+}

@@ -1,0 +1,195 @@
+{
+ "code": "12b",
+ "tldr_zh": "这节课（Daniel Fried）讲怎么在推理时多花算力换更好的结果：并行多跑几次扩大“至少一次做对”的覆盖率，再用验证器、奖励模型或投票从中挑出正确的那个；也可以根据反馈一轮轮改进，或把多次尝试的经验汇总后再试。最后把同样的搜索思路用到 harness 本身：固定模型，让编程 Agent 自动改 harness 来提高分数。",
+ "tldr_en": "This lecture (Daniel Fried) covers spending more compute at inference time for better results: run many attempts in parallel to raise the chance that at least one succeeds, then pick the right one with verifiers, reward models or voting; or refine attempts with feedback, or distill lessons from several attempts before trying again. It ends by applying the same search idea to the harness itself: freeze the model and let a coding agent edit the harness to raise the score.",
+ "why_zh": "Agent 评测里“同一任务跑几次”“怎么判定哪次算成功”正是这节课的 pass@k 和选择器问题；最后一页给出的诊断法（覆盖率低就加广度，最终准确率远低于覆盖率就改选择器）可以直接用来决定下一步改什么。Meta-Harness 的做法也提示：调 AGENTS.md 这类说明文件本身也可以交给 Agent 自动搜索。",
+ "why_en": "Running each task several times and deciding which run counts as a success is exactly this lecture's pass@k and selection problem. The closing diagnostic (low coverage means add breadth; final accuracy far below coverage means fix the selector) tells you what to change next. Meta-Harness also suggests that tuning an instructions file like AGENTS.md could itself be handed to an agent as a search problem.",
+ "sections": [
+  {
+   "title_zh": "重复采样：同一个起点，独立多跑几次",
+   "title_en": "Repeated sampling: same start, several independent runs",
+   "pages": [
+    1,
+    4
+   ],
+   "points_zh": [
+    "最简单的[[search|搜索]]：从同一个任务和干净的[[environment|环境]]出发，独立跑多条[[trajectory|轨迹]]，有的成功有的失败，每条都产出一个结果（比如一个 [[patch|补丁]]）。",
+    "多样性来自采样：模型按概率分布挑下一个 [[token|Token]]，温度越高越随机。这种随机性会同时影响推理和工具动作。",
+    "幻灯片提到，有些[[reasoning-model|推理模型]]可能把温度固定在 1.0，所以“调高温度换多样性”这招对它们不太适用。",
+    "因为各次尝试互不依赖，通常可以打包成一批并行生成，这是 [[test-time-compute|推理时算力]]最容易扩展的方向。"
+   ],
+   "points_en": [
+    "The simplest [[search|search]]: from the same task and a fresh [[environment|environment]], run several independent [[trajectory|trajectories]]; some pass, some fail, and each yields an output such as a [[patch|patch]].",
+    "Diversity comes from sampling: the model picks the next [[token|token]] from a probability distribution, and higher temperature makes it more random. That randomness affects both reasoning and tool actions.",
+    "The slides note that some [[reasoning-model|reasoning models]] may fix the temperature at 1.0, so 'raise the temperature for diversity' works less well for them.",
+    "Because attempts are independent, they can usually be generated in one parallel batch, which makes this the easiest direction for scaling [[test-time-compute|test-time compute]]."
+   ]
+  },
+  {
+   "title_zh": "覆盖率与 pass@k：多试几次能有多大机会成功",
+   "title_en": "Coverage and pass@k: how likely is at least one success",
+   "pages": [
+    5,
+    8
+   ],
+   "points_zh": [
+    "[[pass-at-k|pass@k]] 指 k 次尝试里至少一次成功的概率。若单次成功率是 p，k 次全失败的概率是 (1−p) 的 k 次方，所以 pass@k = 1 − (1−p)^k，随 k 增大迅速逼近 100%。",
+    "关键前提：pass@k 等于你有一个完美[[verifier|裁判]]、能一眼认出哪个是对的时的成功率。它衡量的是“覆盖”，不是你实际能交付的准确率。",
+    "提高覆盖率的办法：多采样、调高温度（推理模型不太适用）、一次生成多个回答、换一组不同的[[prompt|提示词]]，或在训练时直接鼓励多样性、为 pass@k 优化。",
+    "但正确答案“在里面”不等于你能挑出来：幻灯片对比显示，投票或 [[best-of-n|Best-of-N]] 选出来的准确率明显低于覆盖率。"
+   ],
+   "points_en": [
+    "[[pass-at-k|pass@k]] asks: given k tries, how likely is it that one or more of them works? With per-attempt success rate p, all k fail with probability (1−p)^k, so pass@k = 1 − (1−p)^k, which climbs quickly toward 100% as k grows.",
+    "The key caveat: pass@k quietly assumes a perfect [[verifier|judge]] that always recognizes the correct candidate. It measures coverage, not the accuracy you can actually ship.",
+    "Ways to raise coverage: sample more, raise temperature (less useful for reasoning models), generate several answers in one pass, vary the [[prompt|prompts]], or reward diversity and optimize for pass@k during training.",
+    "But a correct answer being somewhere in the pile does not mean you can pick it: the slides show voting or [[best-of-n|Best-of-N]] selection landing clearly below coverage."
+   ]
+  },
+  {
+   "title_zh": "挑选答案：验证信号与奖励模型",
+   "title_en": "Selecting an answer: verification signals and reward models",
+   "pages": [
+    9,
+    12
+   ],
+   "points_zh": [
+    "挑选靠三类信号：真实检查（数学用证明检查器，代码跑参考[[unit-test|测试]]）；预测的正确性（跑模型自己写的测试，或用 [[reward-model|奖励模型]] / [[llm-judge|LLM 评委]]打分）；以及和其他样本的相似度。",
+    "SWE-Gym 的例子：用任务自带测试给大量完整的 [[openhands|OpenHands]] 运行记录贴上成功或失败标签，正负样本配平后微调出一个结果[[verifier|验证器]]；新运行按它判“成功”的概率打分，取最高的。",
+    "[[best-of-n|Best-of-N]] 就是这个流程：每个候选打个分，返回分最高的。",
+    "类比：招聘时面试官给每个候选人打分再录取最高分。不完全的地方是：面试官（[[reward-model|奖励模型]]）自己也会看走眼，后面会算这会损失多少。"
+   ],
+   "points_en": [
+    "Selection relies on three kinds of signal: ground-truth checks (a proof checker for math, reference [[unit-test|tests]] for code); predicted correctness (model-written tests, or a [[reward-model|reward model]] or [[llm-judge|LLM judge]]); and similarity to other samples.",
+    "SWE-Gym example: label many complete [[openhands|OpenHands]] runs as pass or fail using the task's tests, balance the two classes, and fine-tune an outcome [[verifier|verifier]]; new runs are scored by its probability of 'pass' and the top one is returned.",
+    "[[best-of-n|Best-of-N]] is exactly that: score each candidate, return the highest.",
+    "Analogy: interviewers score every candidate and the top score gets the job. Where it breaks: the interviewer (the [[reward-model|reward model]]) also makes mistakes, and the lecture later quantifies the cost."
+   ]
+  },
+  {
+   "title_zh": "投票、执行一致性，以及不完美的验证",
+   "title_en": "Voting, execution consensus, and imperfect verification",
+   "pages": [
+    13,
+    15
+   ],
+   "points_zh": [
+    "自洽性投票：不同的[[chain-of-thought|推理路径]]可能得出同一个最终答案，那就数票，选出现最多的答案。形式上它近似于“把所有推理路径的概率加起来，取概率最大的答案”。",
+    "代码可以先执行再投票，这是一种基于执行结果的[[reranking|重排序]]：把每个候选程序跑一遍，按输出分组，选人数最多的那组。幻灯片用“求 12 以内偶数之和”为例，写错边界的那个候选会得出不同的结果而落选。",
+    "[[verifier|验证器]]或[[reward-model|奖励模型]]本身会出错：会拒掉对的，也会放过错的。这种误差会给重复采样的收益设上天花板。",
+    "幻灯片的曲线图举例：单次成功率 25%，验证器接受正确答案的概率 95%、误放错误答案的概率 10% 时，k 再大最终也只能到约 76%，而不是 [[pass-at-k|pass@k]] 那样逼近 100%。"
+   ],
+   "points_en": [
+    "Self-consistency: many [[chain-of-thought|chains of reasoning]] may land on one answer even when their steps differ, so tally the final answers and keep the most popular. Formally, it approximates summing probability over all reasoning paths and taking the most likely answer.",
+    "Code can be executed before voting, a form of execution-based [[reranking|reranking]]: run each candidate, group by output, and pick the largest group. The slide's example sums even numbers up to 12; the candidate with an off-by-one boundary produces a different output and loses.",
+    "A [[verifier|verifier]] or [[reward-model|reward model]] makes errors of its own: it rejects some correct answers and accepts some wrong ones. Those errors put a ceiling on the gains from repeated sampling.",
+    "The slide's chart gives one case: with 25% per-attempt success, a verifier that accepts 95% of correct answers and 10% of wrong ones tops out around 76% however large k gets, instead of approaching 100% like [[pass-at-k|pass@k]]."
+   ]
+  },
+  {
+   "title_zh": "迭代改进：带着反馈再来一次",
+   "title_en": "Iterative refinement: try again with feedback",
+   "pages": [
+    16,
+    20
+   ],
+   "points_zh": [
+    "改进是另一种花[[test-time-compute|推理时算力]]的方式，它是串行的：拿到反馈、修改、再拿反馈。但可以同时对多个候选各自改进，兼顾广度和深度。",
+    "Reflexion 的流程：尝试一次，评估器算出或预测[[reward|奖励]]，模型据此写一段反思，带着反思重做同一任务。幻灯片的例子里，第一次只答了一场战役，反思后意识到题目问的是一系列战役，第二次答对。",
+    "反馈的种类和前面的验证信号一一对应：真实检查（测试报错、证明检查器报错）、预测的正确性、让 Agent 自己当[[llm-judge|评委]]（Self-Refine），以及参考其他候选。",
+    "局限：没有可靠的正确性标签时，改进会把一些错的改对，也会把一些对的改错；自我批评还可能保留原来的盲点。所以“让 Agent 自查一遍”不一定有用，有真实[[unit-test|测试]]作反馈要可靠得多。"
+   ],
+   "points_en": [
+    "Refinement is another way to spend [[test-time-compute|test-time compute]], and it is sequential: get feedback, revise, get feedback again. But you can refine several candidates in parallel, combining breadth and depth.",
+    "Reflexion's loop: attempt, have an evaluator compute or predict a [[reward|reward]], let the model write a reflection, then retry the same task with it. In the slide's example the first answer names a single battle; the reflection realizes the question wanted a whole campaign, and the second try is right.",
+    "Feedback types mirror the earlier verification signals: ground-truth checks (test failures, proof-checker errors), predicted correctness, the agent acting as its own [[llm-judge|judge]] (Self-Refine), and comparison with other candidates.",
+    "Limits: without reliable correctness labels, refinement fixes some wrong answers but also breaks some right ones, and a model critiquing itself tends to share its own blind spots. So 'have the agent review itself' is not guaranteed to help; real [[unit-test|test]] feedback is far more reliable."
+   ]
+  },
+  {
+   "title_zh": "探索与改进结合：Parallel-Distill-Refine",
+   "title_en": "Combining exploration and refinement: Parallel-Distill-Refine",
+   "pages": [
+    21,
+    21
+   ],
+   "points_zh": [
+    "PDR 的做法：先并行生成多个候选 [[rollout|rollout]]，再把它们“蒸馏”成一份摘要，后续尝试都以这份摘要为条件。",
+    "这让不同尝试之间可以共享经验，同时把共享的内容控制在有限的工作区里，不会把[[context-window|上下文窗口]]塞爆。",
+    "类比：几个人分头解题，然后开个短会把各自的发现写成一页纸，下一轮每人都先读这页纸。不完全的地方是：如果摘要漏掉了关键线索，后面的人也一起漏掉。",
+    "相关方法还有递归自聚合（讲义只给了链接），思路都是让多条[[trajectory|轨迹]]互相借力，而不是各跑各的。"
+   ],
+   "points_en": [
+    "PDR's recipe: generate several candidate [[rollout|rollouts]] in parallel, 'distill' them into a summary, and condition later attempts on that summary.",
+    "Attempts can then share what they learned, while the shared material stays in a bounded workspace instead of flooding the [[context-window|context window]].",
+    "Analogy: several people tackle a problem separately, then hold a short meeting that boils their findings down to one page, which everyone reads before the next round. Where it breaks: if the summary drops a key clue, everyone loses it.",
+    "A related method is Recursive Self-Aggregation (the slide gives only a link); both let [[trajectory|trajectories]] build on each other rather than running in isolation."
+   ]
+  },
+  {
+   "title_zh": "用到 Agent 上：摘要与递归锦标赛选择",
+   "title_en": "Putting it together for agents: summaries and recursive tournament selection",
+   "pages": [
+    22,
+    25
+   ],
+   "points_zh": [
+    "Agent 的[[trajectory|轨迹]]太长，没法直接比较。做法是让 LLM 给每条轨迹写一份结构化摘要，比如“关键发现”和“解决思路”两栏。",
+    "递归锦标赛投票：把摘要分成小组，让 [[llm-judge|LLM 评委]]在组内挑最好的；评委有噪声，所以多判几次再汇总；胜者晋级，重复直到只剩一条。",
+    "和 PDR 一样，新的 [[rollout|rollout]] 可以以选出的摘要为条件，最后再选一次。幻灯片在 100 个 [[swe-bench|SWE-bench]] 任务上的消融显示：用多份摘要有帮助，用锦标赛来选摘要帮助更大。",
+    "实践启示：比较多次 Agent 运行时，先让 Agent 给每次运行写一份结构化摘要，再做比较或[[error-analysis|错误分析]]，比直接读原始日志省力得多。"
+   ],
+   "points_en": [
+    "Agent [[trajectory|trajectories]] are too long to compare directly, so an LLM writes a structured summary of each one, for example 'key discoveries' and 'solution approach'.",
+    "Recursive Tournament Voting: split summaries into small groups and have an [[llm-judge|LLM judge]] pick the best in each; the judge is noisy, so aggregate several decisions; winners advance until one remains.",
+    "As in PDR, new [[rollout|rollouts]] can condition on the selected summaries, with one more selection at the end. In the slide's ablation on 100 [[swe-bench|SWE-bench]] tasks, multiple summaries helped, and choosing them by tournament helped further.",
+    "In practice: when comparing many agent runs, have the agent write a structured summary of each run before comparing them or doing [[error-analysis|error analysis]]; it is far easier than reading raw logs."
+   ]
+  },
+  {
+   "title_zh": "优化 harness 本身，以及算力该花在哪",
+   "title_en": "Optimizing the harness itself, and where to spend compute",
+   "pages": [
+    26,
+    30
+   ],
+   "points_zh": [
+    "回顾：[[harness|harness]] 是控制如何使用模型的那段代码，比如怎么拼提示词、放哪些示例、怎么解析输出。模型权重不动，harness 可以改。",
+    "Meta-Harness 的 harness 搜索：固定模型，把所有历史代码、分数和运行记录存进文件系统，让一个[[coding-agent|编程 Agent]]读这些材料、修改 harness，再跑任务评测，循环往复。",
+    "WHALE 更进一步，交替进行模型训练和 [[harness|harness]] 搜索，两边一起优化。讲义只有标题，细节看视频。",
+    "最后的诊断法：如果 [[pass-at-k|pass@k]] 很低，就加广度或加强反馈；如果最终准确率远低于 pass@k，说明对的答案出现过却没被选中，该改进选择器或[[verifier|验证器]]。",
+    "同样的思路可以用在日常的 Agent 配置上：把 [[agents-md|AGENTS.md]] 这类说明文件当作可编辑的 harness，用固定任务集打分，让 Agent 读失败记录后提出修改。"
+   ],
+   "points_en": [
+    "Recall: the [[harness|harness]] is all the code wrapped around a model, such as how the prompt is built, which examples go in, and how output is parsed. The weights stay fixed; the harness can change.",
+    "Meta-Harness's harness search: freeze the model, store every past version of the code with its scores and run logs in a file system, and let a [[coding-agent|coding agent]] read them, edit the harness, run the evaluation, and repeat.",
+    "WHALE goes further and alternates model training with [[harness|harness]] search, optimizing both. The slide has only a title, so see the video for details.",
+    "The closing diagnostic: if [[pass-at-k|pass@k]] is low, add breadth or stronger feedback; if what you finally pick is right far less often than pass@k suggests, right answers were produced but not chosen, so improve the selector or [[verifier|verifier]].",
+    "The same idea applies to everyday agent setups: treat an instructions file like [[agents-md|AGENTS.md]] as an editable harness, score it on a fixed task set, and let an agent propose edits after reading the failure logs."
+   ]
+  }
+ ],
+ "key_terms": [
+  "test-time-compute",
+  "pass-at-k",
+  "best-of-n",
+  "verifier",
+  "reward-model",
+  "search",
+  "reranking",
+  "llm-judge",
+  "harness",
+  "self-improve"
+ ],
+ "check_zh": [
+  "pass@k 和你最终真正能交付的准确率有什么区别？为什么验证器不完美时，k 再大也有上限？",
+  "自洽性投票和 Best-of-N 都是从多个候选里挑一个，它们分别依赖什么信号？编程任务里各举一个例子。",
+  "如果一个 Agent 评测发现“5 次里总有 1 次做对，但最后选出来的经常是错的”，按这节课的诊断法该先改什么？"
+ ],
+ "check_en": [
+  "How does pass@k differ from the accuracy you can actually ship? Why is there a ceiling however large k gets when the verifier is imperfect?",
+  "Self-consistency and Best-of-N both pick one candidate from many. What signal does each rely on? Give a coding example of each.",
+  "If an agent eval shows 'one of five runs is usually right, but the chosen run is often wrong', what does the lecture's diagnostic say to fix first?"
+ ],
+ "watch_zh": "最值得暂停的是第 5–8 页和第 15 页的曲线图：看清单次成功率 p、验证器的接受率如何决定覆盖率和实际准确率之间的差距。第 20 页（改进的局限）和第 30 页（算力该花在哪）是全课的结论，别快进。第 3 页的采样公式可以略过。",
+ "watch_en": "Pause on the charts on pages 5–8 and 15 and see how the per-attempt success rate p and the verifier's acceptance rates set the gap between coverage and real accuracy. Page 20 (limits of refinement) and page 30 (where to spend compute) are the takeaways, so do not skip them. The sampling formula on page 3 can be skimmed."
+}

@@ -1,0 +1,1127 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>[hidden]{display:none!important}</style></head><body>
+<title>Agent Atlas</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 fill=%22%23b1121c%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%225%22 fill=%22%23fff%22/%3E%3Ccircle cx=%227%22 cy=%229%22 r=%222%22 fill=%22%23fff%22/%3E%3Ccircle cx=%2225%22 cy=%2224%22 r=%222.5%22 fill=%22%23fff%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Source+Sans+3:wght@400;500;600&family=Noto+Serif+SC:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&family=Archivo:wdth,wght@62..125,400;62..125,600;62..125,800&display=swap">
+<style>
+/* Three light skins share one structure. Light is the committed look; every colour is set explicitly here.
+   book  = textbook page: serif, Carnegie red, ruled margins, terms marked like footnote references.
+   trace = agent run log: monospace chrome, numbered steps, terms tinted like syntax tokens.
+   card  = index cards: wide grotesque, hard 1.5px rules, flat module colours, no rounding. */
+:root, :root[data-skin="book"] {
+  color-scheme: light;
+  --bg: #fbfbf8; --paper: #ffffff; --sunk: #f3f2ee; --ink: #1b1b1a; --mute: #5f5d58; --faint: #9a978f; --line: #e2e0da; --rule: #1b1b1a;
+  --accent: #b1121c; --accent-ink: #ffffff; --good: #2f7a3e; --warn: #9a6a00; --bad: #b1121c;
+  --m-core: #1f4e8c; --m-llm: #6b3f8f; --m-cap: #1c7a6c; --m-dom: #a33a5d; --m-eval: #9a6a00;
+  --m-train: #b4501e; --m-safe: #4f7a1f; --m-fw: #5a5f6b; --m-inter: #8a3d7a; --m-search: #1d6f8c;
+  --edge: rgba(27,27,26,.22); --edge2: rgba(27,27,26,.08); --dim: #e4e2dc;
+  --radius: 2px; --radius-lg: 3px; --bw: 1px;
+  --f-display: "Source Serif 4", "Noto Serif SC", Georgia, serif;
+  --f-body: "Source Serif 4", "Noto Serif SC", Georgia, serif;
+  --f-ui: "Source Sans 3", "Noto Sans SC", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --h-weight: 700; --h-track: -.01em; --label-case: none; --label-track: .02em;
+}
+:root[data-skin="trace"] {
+  --bg: #f4f5f3; --paper: #ffffff; --sunk: #eceee9; --ink: #1d2124; --mute: #59616a; --faint: #8f979e; --line: #dde1dc; --rule: #c7cdc6;
+  --accent: #23704c; --accent-ink: #ffffff; --good: #23704c; --warn: #96650a; --bad: #b3362b;
+  --m-core: #2958a8; --m-llm: #7a46b8; --m-cap: #11806f; --m-dom: #b0396a; --m-eval: #96650a;
+  --m-train: #c0501f; --m-safe: #4c8420; --m-fw: #5b6470; --m-inter: #9b3d93; --m-search: #137a99;
+  --edge: rgba(29,33,36,.2); --edge2: rgba(29,33,36,.07); --dim: #dfe3de;
+  --radius: 4px; --radius-lg: 6px; --bw: 1px;
+  --f-display: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --f-body: "Source Sans 3", "Noto Sans SC", system-ui, sans-serif;
+  --f-ui: "JetBrains Mono", "Noto Sans SC", ui-monospace, monospace;
+  --f-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --h-weight: 700; --h-track: -.02em; --label-case: none; --label-track: 0;
+}
+:root[data-skin="card"] {
+  --bg: #e9ebee; --paper: #ffffff; --sunk: #f4f5f7; --ink: #0e0f11; --mute: #4a4e55; --faint: #8a8f97; --line: #0e0f11; --rule: #0e0f11;
+  --accent: #1d3cf0; --accent-ink: #ffffff; --good: #138a3c; --warn: #b07800; --bad: #d42020;
+  --m-core: #1d3cf0; --m-llm: #7d2cf0; --m-cap: #00977f; --m-dom: #e0306a; --m-eval: #e0a000;
+  --m-train: #f05a1d; --m-safe: #3c9a10; --m-fw: #50555e; --m-inter: #b8289a; --m-search: #0090c0;
+  --edge: rgba(14,15,17,.28); --edge2: rgba(14,15,17,.09); --dim: #d5d8dd;
+  --radius: 0; --radius-lg: 0; --bw: 1.5px;
+  --f-display: "Archivo", "Noto Sans SC", system-ui, sans-serif;
+  --f-body: "Archivo", "Noto Sans SC", system-ui, sans-serif;
+  --f-ui: "Archivo", "Noto Sans SC", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --h-weight: 800; --h-track: -.035em; --label-case: uppercase; --label-track: .08em;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 16px/1.65 var(--f-body); margin: 0; overflow: hidden; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--paper); }
+a { color: inherit; text-decoration-color: var(--faint); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--accent); }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+.tag { font: 500 12px/1.3 var(--f-ui); color: var(--mute); text-transform: var(--label-case); letter-spacing: var(--label-track); }
+
+/* shell */
+#app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
+header.top { display: flex; align-items: center; gap: 18px; padding-block: 10px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); border-bottom: var(--bw) solid var(--rule); background: var(--paper); position: relative; z-index: 5; flex-wrap: wrap; font-family: var(--f-ui); }
+.brand { display: flex; align-items: baseline; gap: 10px; text-decoration: none; }
+.brand b { font: var(--h-weight) 21px/1 var(--f-display); letter-spacing: var(--h-track); }
+.brand b i { font-style: normal; color: var(--accent); }
+.brand span { font: 400 12.5px/1 var(--f-ui); color: var(--mute); }
+nav.views { display: flex; gap: 20px; }
+nav.views button { border: 0; background: none; padding: 6px 0; cursor: pointer; color: var(--mute); font: 500 14.5px var(--f-ui); border-bottom: 2px solid transparent; }
+nav.views button:hover { color: var(--ink); }
+nav.views button[aria-current="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.spacer { flex: 1; }
+.search { position: relative; }
+.search input { width: 230px; max-width: 46vw; background: var(--bg); border: var(--bw) solid var(--line); border-radius: var(--radius); padding: 6px 30px 6px 30px; color: var(--ink); font: 14px var(--f-ui); }
+.search svg { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: var(--faint); }
+.search kbd { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font: 11px var(--f-mono); color: var(--faint); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
+#results { position: absolute; top: calc(100% + 6px); right: 0; width: 340px; max-width: 90vw; max-height: 60vh; overflow: auto; background: var(--paper); border: var(--bw) solid var(--rule); border-radius: var(--radius-lg); padding: 4px; z-index: 30; box-shadow: 0 8px 24px rgba(0,0,0,.08); }
+#results button { display: flex; width: 100%; gap: 10px; align-items: center; text-align: left; border: 0; background: none; padding: 7px 8px; border-radius: var(--radius); cursor: pointer; font: 14px var(--f-ui); }
+#results button:hover, #results button.on { background: var(--sunk); }
+.seg { display: flex; border: var(--bw) solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.seg button { border: 0; background: var(--paper); padding: 5px 10px; cursor: pointer; color: var(--mute); font: 500 13px var(--f-ui); }
+.seg button + button { border-left: var(--bw) solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.skinpick { display: flex; align-items: center; gap: 6px; font: 12.5px var(--f-ui); color: var(--mute); }
+.iconbtn { border: var(--bw) solid var(--line); background: var(--paper); border-radius: var(--radius); padding: 5px 9px; cursor: pointer; color: var(--mute); }
+
+main { position: relative; overflow: hidden; display: grid; grid-template-columns: 1fr auto; min-height: 0; }
+.view { min-height: 0; min-width: 0; overflow: auto; }
+
+/* module marks: a small flat square/circle, no glow */
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--mute)); flex: none; display: inline-block; }
+:root[data-skin="card"] .dot { border-radius: 0; width: 9px; height: 9px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: var(--bw) solid var(--line); background: var(--paper); border-radius: var(--radius); padding: 2px 9px; font: 13px var(--f-ui); cursor: pointer; color: var(--ink); white-space: nowrap; text-decoration: none; }
+.chip:hover { border-color: var(--ink); }
+.chip[aria-pressed="false"] { color: var(--faint); background: transparent; }
+.chip[aria-pressed="false"] .dot { background: var(--line); }
+.chip.small { padding: 1px 8px; font-size: 12.5px; }
+
+/* term marks */
+.t { cursor: pointer; color: inherit; transition: background .12s; }
+:root[data-skin="book"] .t { border-bottom: 1px solid color-mix(in srgb, var(--c) 55%, transparent); }
+:root[data-skin="book"] .t:hover, :root[data-skin="book"] .t.focus { background: color-mix(in srgb, var(--c) 10%, transparent); border-bottom-color: var(--c); }
+:root[data-skin="trace"] .t { background: color-mix(in srgb, var(--c) 9%, transparent); border-radius: 3px; padding: 0 3px; box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--c) 40%, transparent); }
+:root[data-skin="trace"] .t:hover, :root[data-skin="trace"] .t.focus { background: color-mix(in srgb, var(--c) 20%, transparent); }
+:root[data-skin="card"] .t { font-weight: 600; text-decoration: underline; text-decoration-color: var(--c); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+:root[data-skin="card"] .t:hover, :root[data-skin="card"] .t.focus { background: var(--c); color: #fff; text-decoration: none; }
+.t.s2::after { content: "✓"; font: 600 .62em var(--f-ui); color: var(--good); margin-left: 1px; vertical-align: super; }
+
+/* popover */
+#pop { position: fixed; z-index: 40; width: min(360px, calc(100vw - 24px)); background: var(--paper); border: var(--bw) solid var(--rule); border-radius: var(--radius-lg); padding: 12px 14px; pointer-events: none; opacity: 0; transition: opacity .1s; box-shadow: 0 10px 30px rgba(0,0,0,.08); }
+#pop.on { opacity: 1; }
+#pop h4 { margin: 0 0 4px; font: var(--h-weight) 17px/1.3 var(--f-display); letter-spacing: var(--h-track); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+#pop p { margin: 4px 0 0; font: 14.5px/1.55 var(--f-body); }
+#pop p.en { color: var(--mute); font-size: 13.5px; }
+#pop .meta { display: flex; gap: 12px; margin-top: 8px; font: 12px var(--f-ui); color: var(--faint); }
+
+/* drawer: a margin column, ruled off from the page */
+#drawer { width: 0; overflow: hidden; border-left: var(--bw) solid var(--rule); background: var(--paper); transition: width .22s ease; position: relative; }
+#drawer.open { width: min(540px, 44vw); }
+#drawer .inner { width: min(540px, 44vw); height: 100%; overflow: auto; padding: 22px 24px 48px; }
+#drawer .close { position: absolute; right: 14px; top: 14px; z-index: 2; }
+.d-head h2 { margin: 4px 0 2px; font: var(--h-weight) 30px/1.15 var(--f-display); letter-spacing: var(--h-track); text-wrap: balance; }
+.d-head .sub { color: var(--mute); font: 15px var(--f-ui); }
+.d-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.measure { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 12px; align-items: center; font: 13px var(--f-ui); color: var(--mute); margin: 14px 0; padding: 10px 0; border-block: 1px solid var(--line); }
+.bar { height: 5px; background: var(--sunk); overflow: hidden; border-radius: var(--radius); }
+.bar i { display: block; height: 100%; background: var(--c, var(--accent)); }
+.status { display: flex; gap: 0; margin: 12px 0; flex-wrap: wrap; border: var(--bw) solid var(--line); border-radius: var(--radius); width: fit-content; overflow: hidden; }
+.status button { border: 0; background: var(--paper); padding: 6px 12px; cursor: pointer; font: 13.5px var(--f-ui); }
+.status button + button { border-left: var(--bw) solid var(--line); }
+.status button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.cols { display: grid; gap: 10px 20px; }
+.cols.two { grid-template-columns: 1fr 1fr; }
+.blk { margin: 18px 0 0; }
+.blk h5 { margin: 0 0 4px; font: 600 12.5px var(--f-ui); color: var(--accent); text-transform: var(--label-case); letter-spacing: var(--label-track); }
+.blk p { margin: 0; }
+.blk.hero p { font-size: 18px; line-height: 1.5; }
+.blk.pm { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; }
+.lang-en { color: var(--mute); }
+.cols.two .lang-en { color: var(--ink); font-family: var(--f-ui); font-size: 15px; }
+.where { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.where button { display: grid; grid-template-columns: 38px 1fr 90px 40px; gap: 8px; align-items: center; border: 0; background: none; padding: 4px; cursor: pointer; text-align: left; font: 13.5px var(--f-ui); border-radius: var(--radius); }
+.where button:hover { background: var(--sunk); }
+.note { font: 12.5px/1.55 var(--f-ui); color: var(--faint); margin-top: 20px; }
+.conf { font: 600 11.5px/1 var(--f-ui); padding: 3px 7px; border: 1px solid var(--line); border-radius: var(--radius); }
+.conf.insufficient_source { color: var(--bad); border-color: var(--bad); }
+
+/* watch view */
+.watch { display: grid; grid-template-columns: 280px minmax(0, 1fr); height: 100%; }
+.lec-list { border-right: var(--bw) solid var(--line); overflow: auto; padding: 8px 0 30px; background: var(--bg); font-family: var(--f-ui); }
+.lec-list .mod { font: 600 12px var(--f-ui); color: var(--faint); padding: 16px 16px 6px; text-transform: var(--label-case); letter-spacing: var(--label-track); }
+.lec-list button { display: grid; grid-template-columns: 30px 1fr auto; gap: 8px; align-items: start; width: 100%; text-align: left; border: 0; background: none; padding: 7px 16px; cursor: pointer; border-left: 3px solid transparent; }
+.lec-list button:hover { background: var(--sunk); }
+.lec-list button[aria-current="true"] { background: var(--paper); border-left-color: var(--accent); }
+.lec-list .code { font: 500 12.5px/1.55 var(--f-mono); color: var(--faint); }
+.lec-list .ti { font-size: 14px; line-height: 1.35; }
+.lec-list .dt { font: 12px/1.6 var(--f-ui); color: var(--faint); }
+.lec-list .ok { color: var(--good); font-size: 13px; }
+.lec-list button.off { opacity: .45; }
+.lec { padding: 34px clamp(16px, 5vw, 64px) 90px; max-width: 900px; }
+.lec .eyebrow { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font: 13px var(--f-ui); color: var(--mute); }
+.lec .eyebrow .dot { display: none; }
+.lec h1 { font: var(--h-weight) clamp(30px, 4vw, 46px)/1.08 var(--f-display); letter-spacing: var(--h-track); margin: 10px 0 18px; text-wrap: balance; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 26px; }
+.btn { display: inline-flex; align-items: center; gap: 7px; border: var(--bw) solid var(--line); background: var(--paper); color: var(--ink); text-decoration: none; padding: 7px 13px; border-radius: var(--radius); cursor: pointer; font: 500 14px var(--f-ui); }
+.btn:hover { border-color: var(--ink); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn[aria-pressed="true"] { border-color: var(--good); color: var(--good); }
+.player { aspect-ratio: 16/9; max-width: 100%; overflow: hidden; border: var(--bw) solid var(--line); background: #000; margin-bottom: 18px; }
+.player iframe { width: 100%; height: 100%; border: 0; }
+.tldr { font-size: 19px; line-height: 1.6; margin: 0 0 12px; max-width: 68ch; }
+.why { color: var(--mute); max-width: 68ch; margin: 10px 0; }
+.why b { color: var(--ink); font-weight: 600; font-family: var(--f-ui); }
+.strip { margin: 28px 0 8px; padding: 14px 0; border-block: 1px solid var(--line); overflow-x: auto; }
+.strip svg { display: block; min-width: 560px; width: 100%; }
+.strip text { fill: var(--mute); font: 11.5px var(--f-ui); }
+.sec { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 16px; padding: 22px 0; border-top: 1px solid var(--line); counter-increment: sec; }
+.lec { counter-reset: sec; }
+.sec .pg { font: 500 12px/1.5 var(--f-ui); color: var(--faint); text-decoration: none; }
+.sec .pg:hover { color: var(--accent); }
+.sec h3 { margin: 0 0 8px; font: var(--h-weight) 21px/1.3 var(--f-display); letter-spacing: var(--h-track); }
+.sec h3 small { font: 400 14px var(--f-ui); color: var(--mute); margin-left: 8px; letter-spacing: 0; }
+.sec ul { margin: 0; padding-left: 18px; display: grid; gap: 7px; }
+.sec li { max-width: 70ch; }
+.sec .en li { color: var(--mute); font: 14.5px/1.6 var(--f-ui); }
+.sec .pair { display: grid; gap: 10px 26px; }
+.sec .pair.two { grid-template-columns: 1fr 1fr; }
+.check { margin-top: 30px; padding: 18px 0; border-top: var(--bw) solid var(--rule); }
+.check h3 { margin: 0 0 8px; font: var(--h-weight) 18px var(--f-display); letter-spacing: var(--h-track); }
+.check label { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+.check input { margin-top: 6px; accent-color: var(--accent); }
+.refs { margin-top: 30px; font-family: var(--f-ui); }
+.refs h3 { font: var(--h-weight) 18px var(--f-display); letter-spacing: var(--h-track); margin: 0 0 8px; }
+.refs details { border-top: 1px solid var(--line); padding: 8px 0; }
+.refs summary { cursor: pointer; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 14.5px; }
+.refs summary .y { font-size: 13px; color: var(--faint); }
+.refs .rk { font: 500 11.5px var(--f-ui); color: var(--accent); border: 1px solid currentColor; border-radius: var(--radius); padding: 0 5px; }
+.refs .abs { font-size: 14px; color: var(--mute); margin: 6px 0 0; max-width: 75ch; }
+.empty { padding: 40px 0; color: var(--mute); }
+
+/* skin-specific structure */
+:root[data-skin="book"] .lec h1 { font-weight: 600; }
+:root[data-skin="book"] .sec h3::before { content: "§" counter(sec) "  "; color: var(--accent); font-weight: 400; }
+:root[data-skin="book"] .tldr::first-letter { font-size: 1.15em; }
+:root[data-skin="trace"] .sec h3 { font-size: 17px; }
+:root[data-skin="trace"] .sec h3::before { content: "step " counter(sec, decimal-leading-zero) "  "; color: var(--accent); font-weight: 500; }
+:root[data-skin="trace"] .sec { border-top: 1px dashed var(--rule); }
+:root[data-skin="trace"] .lec h1 { font-size: clamp(24px, 3vw, 34px); }
+:root[data-skin="trace"] .lec .eyebrow::before { content: "$ open lecture"; color: var(--accent); font-family: var(--f-mono); }
+:root[data-skin="trace"] .lec-list button[aria-current="true"] .code::before { content: "› "; color: var(--accent); }
+:root[data-skin="card"] .lec h1 { font-stretch: 85%; font-size: clamp(34px, 5vw, 60px); line-height: .98; }
+:root[data-skin="card"] .sec { background: var(--paper); border: var(--bw) solid var(--rule); padding: 18px 20px; margin-top: -1.5px; }
+:root[data-skin="card"] .sec h3 { font-stretch: 90%; text-transform: none; }
+:root[data-skin="card"] .sec h3::before { content: counter(sec, decimal-leading-zero) " "; color: var(--accent); }
+:root[data-skin="card"] .lec-list { background: var(--paper); }
+:root[data-skin="card"] .lec-list button[aria-current="true"] { background: var(--ink); color: var(--paper); border-left-color: var(--accent); }
+:root[data-skin="card"] .lec-list button[aria-current="true"] .dt, :root[data-skin="card"] .lec-list button[aria-current="true"] .code { color: #b9bec6; }
+:root[data-skin="card"] .check, :root[data-skin="card"] .strip { background: var(--paper); border: var(--bw) solid var(--rule); padding: 16px 20px; }
+
+/* side panel tabs, notes, watch */
+.dtabs { display: flex; align-items: center; gap: 18px; padding: 10px 20px 0; border-bottom: 1px solid var(--line); font-family: var(--f-ui); }
+.dtabs [data-tab] { border: 0; background: none; padding: 6px 0 8px; cursor: pointer; color: var(--mute); font-weight: 500; border-bottom: 2px solid transparent; }
+.dtabs [data-tab][aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+#drawer { display: grid; grid-template-rows: auto 1fr; }
+#drawer .inner { height: auto; min-height: 0; }
+.tnote { margin: 4px 0 12px; display: grid; gap: 4px; }
+textarea { width: 100%; font: 15px/1.6 var(--f-body); color: var(--ink); background: var(--bg); border: var(--bw) solid var(--line); border-radius: var(--radius); padding: 10px 12px; resize: vertical; }
+textarea:focus { border-color: var(--ink); outline: none; }
+#noteText { min-height: 42vh; font-family: var(--f-ui); }
+.n-title { margin: 4px 0 10px; font: var(--h-weight) 26px var(--f-display); letter-spacing: var(--h-track); }
+#noteSel { width: 100%; padding: 6px; border: var(--bw) solid var(--line); border-radius: var(--radius); background: var(--paper); font: 14px var(--f-ui); margin-bottom: 8px; }
+.n-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.n-export { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.n-list { display: grid; gap: 2px; }
+.n-list button { text-align: left; border: 0; background: none; padding: 5px 4px; cursor: pointer; font: 14px var(--f-ui); border-radius: var(--radius); display: flex; justify-content: space-between; gap: 10px; }
+.n-list button:hover { background: var(--sunk); }
+.watchbox { border-block: 1px solid var(--line); padding: 12px 0; margin: -8px 0 22px; display: grid; gap: 8px; font-family: var(--f-ui); }
+.wb-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+#posIn { width: 84px; padding: 5px 8px; border: var(--bw) solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.wb-log { display: grid; gap: 2px; font: 13px var(--f-ui); color: var(--mute); }
+.wh { display: grid; gap: 2px; }
+.wh button { display: grid; grid-template-columns: 38px 1fr 120px 44px; gap: 10px; align-items: center; border: 0; background: none; padding: 5px 2px; text-align: left; cursor: pointer; font: 14px var(--f-ui); }
+.wh button:hover { background: var(--sunk); }
+
+#drawer { grid-template-rows: auto auto minmax(0, 1fr); }
+#drawer.open.has-slides { width: min(780px, 54vw); }
+#drawer .inner { width: 100% !important; }
+#svbox { height: 52vh; border-bottom: var(--bw) solid var(--rule); display: flex; }
+#svbox[hidden] { display: none; }
+.slideview { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+#drawer.has-slides #noteText { min-height: 18vh; }
+.sv-bar { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.slideview iframe { display: block; width: 100%; flex: 1; min-height: 0; border: 0; background: var(--sunk); }
+
+#help { position: fixed; inset: 0; z-index: 50; background: rgba(20,20,20,.28); display: grid; place-items: center; padding: 16px; }
+#help[hidden] { display: none; }
+.help-card { background: var(--paper); color: var(--ink); border: var(--bw) solid var(--rule); border-radius: var(--radius-lg); max-width: 560px; width: 100%; padding: 22px 26px; max-height: 85vh; overflow: auto; }
+.help-card h2 { margin: 0 0 10px; font: var(--h-weight) 24px var(--f-display); letter-spacing: var(--h-track); }
+.help-card ol { padding-left: 20px; display: grid; gap: 8px; margin: 0 0 12px; }
+
+/* galaxy (light) */
+.galaxy { position: relative; height: 100%; background: var(--paper); }
+:root[data-skin="book"] .galaxy { background: radial-gradient(circle, var(--line) 1px, transparent 1.2px) 0 0 / 22px 22px, var(--paper); }
+:root[data-skin="trace"] .galaxy { background: linear-gradient(var(--sunk) 1px, transparent 1px) 0 0 / 28px 28px, linear-gradient(90deg, var(--sunk) 1px, transparent 1px) 0 0 / 28px 28px, var(--paper); }
+:root[data-skin="card"] .galaxy { background: var(--bg); }
+#stars { display: none; }
+#graph { position: absolute; inset: 0; overflow: hidden; }
+#graph canvas { display: block; width: 100% !important; height: 100% !important; }
+.scene-tooltip { background: none !important; padding: 0 !important; border: 0 !important; color: var(--ink) !important; font-family: var(--f-ui) !important; }
+.scene-tooltip > div { background: var(--paper) !important; color: var(--ink) !important; border: var(--bw) solid var(--rule) !important; border-radius: var(--radius-lg) !important; box-shadow: 0 8px 24px rgba(0,0,0,.12); font-family: var(--f-ui) !important; }
+#labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+#labels span { position: absolute; transform: translate(-50%, -150%); font: 600 12.5px var(--f-ui); color: var(--ink); text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 6px var(--paper); white-space: nowrap; }
+#labels span.const { font: var(--h-weight) 20px var(--f-display); letter-spacing: var(--h-track); text-shadow: none; transform: translate(-50%, -50%); }
+.gpanel { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); top: 16px; width: 290px; max-height: calc(100% - 32px); overflow: auto; background: var(--paper); border: var(--bw) solid var(--rule); border-radius: var(--radius-lg); padding: 16px; z-index: 3; font-family: var(--f-ui); }
+.gpanel h2 { margin: 0 0 4px; font: var(--h-weight) 21px var(--f-display); letter-spacing: var(--h-track); }
+.gpanel p { margin: 0 0 10px; color: var(--mute); font-size: 13.5px; line-height: 1.5; }
+.gpanel .row { margin: 14px 0 0; }
+.gpanel .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.gpanel label.ck { display: flex; gap: 8px; align-items: center; font-size: 13.5px; margin-top: 7px; cursor: pointer; }
+.gpanel input[type=range] { width: 100%; accent-color: var(--accent); }
+.gpanel input[type=checkbox] { accent-color: var(--accent); }
+.gpanel select { width: 100%; background: var(--paper); color: var(--ink); border: var(--bw) solid var(--line); border-radius: var(--radius); padding: 6px; font-size: 13.5px; }
+.gpanel .toggle { border: 0; background: none; color: var(--mute); cursor: pointer; padding: 0; font-size: 12.5px; float: right; }
+.legend-note { position: absolute; right: 16px; bottom: 14px; font: 12px/1.5 var(--f-ui); color: var(--faint); z-index: 3; text-align: right; }
+.nogl { position: absolute; inset: 0; display: grid; place-items: center; color: var(--mute); text-align: center; padding: 20px; }
+
+/* rank / matrix / me */
+.pad { padding: 30px clamp(16px, 4vw, 56px) 80px; max-width: 1240px; }
+.pad h1 { font: var(--h-weight) clamp(28px, 3.6vw, 42px)/1.1 var(--f-display); margin: 0 0 8px; letter-spacing: var(--h-track); }
+:root[data-skin="card"] .pad h1 { font-stretch: 85%; }
+.lede { color: var(--mute); max-width: 72ch; margin: 0 0 20px; }
+.lede b { color: var(--ink); }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 16px; }
+.cloud { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; padding: 20px 0; border-block: var(--bw) solid var(--rule); margin-bottom: 20px; }
+.cloud span { cursor: pointer; font-family: var(--f-display); font-weight: var(--h-weight); color: var(--c); line-height: 1.2; letter-spacing: var(--h-track); }
+.cloud span:hover { text-decoration: underline; }
+.tablewrap { overflow-x: auto; border-top: var(--bw) solid var(--rule); }
+table { border-collapse: collapse; width: 100%; font: 14px var(--f-ui); }
+th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font: 600 12.5px var(--f-ui); color: var(--mute); cursor: pointer; position: sticky; top: 0; background: var(--bg); user-select: none; text-transform: var(--label-case); letter-spacing: var(--label-track); }
+th[aria-sort] { color: var(--accent); }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--paper); }
+td.num { font-family: var(--f-mono); font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }
+td .bar { width: 80px; display: inline-block; vertical-align: middle; margin-left: 8px; }
+.stars { color: var(--accent); letter-spacing: 1px; font-size: 12px; }
+.st { font-size: 12.5px; color: var(--faint); }
+.st.s1 { color: var(--warn); }
+.st.s2 { color: var(--good); font-weight: 600; }
+.mx { overflow: auto; border-top: var(--bw) solid var(--rule); padding-top: 6px; }
+.mx table { font-size: 12px; width: auto; }
+.mx th, .mx td { border: 0; padding: 0; background: var(--bg); }
+.mx th.rowh { position: sticky; left: 0; padding: 2px 12px 2px 0; text-transform: none; letter-spacing: 0; font: 400 13px var(--f-ui); color: var(--ink); z-index: 1; }
+.mx th.colh { writing-mode: vertical-rl; transform: rotate(180deg); padding: 8px 2px; height: 120px; font: 500 11.5px var(--f-ui); color: var(--mute); text-transform: none; letter-spacing: 0; }
+.mx td button { width: 24px; height: 20px; border: 0; margin: 1px; border-radius: var(--radius); cursor: pointer; background: color-mix(in srgb, var(--c) calc(var(--v) * 100%), var(--sunk)); }
+.mx td button:hover { outline: 2px solid var(--ink); }
+.me-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0; border-top: var(--bw) solid var(--rule); }
+.me-grid .card { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 18px 20px 18px 0; }
+:root[data-skin="card"] .me-grid { gap: 12px; border: 0; }
+.card { border: var(--bw) solid var(--line); border-radius: var(--radius-lg); background: var(--paper); padding: 18px 20px; min-width: 0; }
+:root[data-skin="card"] .card, :root[data-skin="card"] .me-grid .card { border: var(--bw) solid var(--rule); background: var(--paper); padding: 18px 20px; }
+.card h3 { margin: 0 0 8px; font: 600 14px var(--f-ui); color: var(--mute); text-transform: var(--label-case); letter-spacing: var(--label-track); }
+.big { font: var(--h-weight) 44px/1 var(--f-display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.big small { font: 400 14px var(--f-ui); color: var(--mute); margin-left: 6px; letter-spacing: 0; }
+.prog { height: 6px; background: var(--sunk); overflow: hidden; display: flex; margin: 12px 0 6px; border-radius: var(--radius); }
+.prog i { display: block; height: 100%; }
+.flash { text-align: center; padding: 30px 20px; }
+.flash .q { font: var(--h-weight) 34px/1.15 var(--f-display); letter-spacing: var(--h-track); margin: 8px 0; }
+.flash .a { margin: 16px auto 0; max-width: 60ch; text-align: left; }
+.flash .row { display: flex; gap: 8px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
+.sync { font: 13px var(--f-ui); color: var(--faint); }
+.foot { margin-top: 34px; font: 13px/1.6 var(--f-ui); color: var(--faint); max-width: 80ch; }
+
+@media (max-width: 900px) {
+  body { overflow: auto; }
+  #app { height: auto; min-height: 100%; }
+  main { display: block; overflow: visible; }
+  .view { overflow: visible; }
+  nav.views { gap: 14px; }
+  .watch { grid-template-columns: 1fr; height: auto; }
+  #drawer.open.has-slides { width: auto; height: 88vh; }
+  #svbox { height: 40vh; }
+  .lec-list { border-right: 0; border-bottom: var(--bw) solid var(--line); max-height: 220px; }
+  #drawer, #drawer.open { position: fixed; inset: auto 0 0 0; width: auto; height: 0; border-left: 0; border-top: var(--bw) solid var(--rule); z-index: 35; transition: height .22s; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  #drawer.open { height: 78vh; box-shadow: 0 -10px 30px rgba(0,0,0,.1); }
+  #drawer .inner { width: auto; }
+  .cols.two, .sec .pair.two { grid-template-columns: 1fr; }
+  .galaxy { height: 78vh; }
+  .gpanel { position: relative; left: auto; top: auto; width: auto; margin: 10px; max-height: none; }
+  .sec { grid-template-columns: 1fr; gap: 4px; }
+  .search input { width: 150px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div id="app">
+  <header class="top">
+    <a class="brand" href="#watch" aria-label="Agent Atlas"><b>Agent<i>·</i>Atlas</b><span data-zh="CMU 11-768 伴读" data-en="CMU 11-768 companion">CMU 11-768 伴读</span></a>
+    <nav class="views" data-zh-aria="视图" data-en-aria="Views">
+      <button data-view="watch" data-zh="跟课" data-en="Lectures">跟课</button>
+      <button data-view="galaxy" data-zh="星图" data-en="Galaxy">星图</button>
+      <button data-view="rank" data-zh="排行" data-en="Rank">排行</button>
+      <button data-view="matrix" data-zh="矩阵" data-en="Matrix">矩阵</button>
+      <button data-view="me" data-zh="我的" data-en="Progress">我的</button>
+    </nav>
+    <div class="spacer"></div>
+    <div class="search">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg>
+      <input id="q" type="search" placeholder="搜术语：RL、压缩、MCP…" data-zh-ph="搜术语：RL、压缩、MCP…" data-en-ph="Search terms: RL, compaction, MCP…" autocomplete="off" aria-label="Search">
+      <kbd>/</kbd>
+      <div id="results" hidden></div>
+    </div>
+    <div class="seg" role="group" aria-label="Style" id="skins"><button data-skin="book" data-zh="书页" data-en="Book">书页</button><button data-skin="trace" data-zh="轨迹" data-en="Trace">轨迹</button><button data-skin="card" data-zh="卡片" data-en="Card">卡片</button></div>
+    <button class="iconbtn" id="helpBtn" aria-label="Help">?</button>
+    <button class="iconbtn" id="notesBtn" data-zh="笔记" data-en="Notes">笔记</button>
+    <div class="seg" role="group" aria-label="语言">
+      <button data-lang="zh">中</button><button data-lang="both" data-zh="双语" data-en="Both">双语</button><button data-lang="en">EN</button>
+    </div>
+  </header>
+  <main>
+    <section class="view" id="v-watch" hidden></section>
+    <section class="view" id="v-galaxy" hidden></section>
+    <section class="view" id="v-rank" hidden></section>
+    <section class="view" id="v-matrix" hidden></section>
+    <section class="view" id="v-me" hidden></section>
+    <aside id="drawer" aria-label="Side panel"><div class="dtabs" role="tablist"><button data-tab="term" data-zh="词条" data-en="Term">词条</button><button data-tab="notes" data-zh="笔记" data-en="Notes">笔记</button><span class="spacer"></span><button class="iconbtn" id="dclose" aria-label="Close">✕</button></div><div id="svbox" hidden></div><div class="inner" id="dinner"></div><div class="inner" id="ninner" hidden></div></aside>
+  </main>
+</div>
+<div id="pop" role="tooltip"></div>
+<div id="help" hidden><div class="help-card" role="dialog" aria-modal="true"><button class="iconbtn" id="helpClose" aria-label="Close" style="float:right">✕</button><div id="helpBody"></div></div></div>
+
+<script>window.ATLAS_EDITION = "public";</script>
+<script src="https://cdn.jsdelivr.net/npm/3d-force-graph@1.80.1/dist/3d-force-graph.min.js"></script>
+<script>
+(function () {
+"use strict";
+var $ = function (s, r) { return (r || document).querySelector(s); };
+var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || "null"); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
+
+var D = { terms: [], byId: {}, lectures: [], byCode: {}, papers: {}, cooc: [], meta: {} };
+var S = { view: "watch", lang: store("atlas-lang") || "zh", lec: null, term: null, embed: false,
+  mods: null, minFreq: 0, sizeBy: "combo", showLec: false, onlyGap: false, lecFilter: "", sort: { k: "combo", d: -1 }, rankMod: null, rankStatus: "" };
+var P = { t: {}, s: {}, l: {}, q: {}, n: {}, tn: {}, g: "", w: {}, log: [] }; // progress: term status 1/2, star, lecture watched, check question
+
+var MOD_ORDER = ["core", "llm", "cap", "dom", "eval", "train", "safe", "fw", "inter", "search"];
+function mcolor(m) { return "var(--m-" + m + ")"; }
+function cssColor(m) { return getComputedStyle(document.documentElement).getPropertyValue("--m-" + m).trim() || "#999"; }
+function modName(m) { var x = D.meta.modules[m]; return x ? (S.lang === "en" ? x[1] : x[0]) : m; }
+function tName(t) { return S.lang === "en" ? t.en : t.zh; }
+var PUB = window.ATLAS_EDITION === "public";
+function LT(l) { return S.lang === "en" ? l.title : l.title_zh || l.title; }
+function LM(l) { return S.lang === "en" ? l.module || "" : l.module_zh || l.module || ""; }
+function nameHTML(t) { return S.lang === "en" ? esc(t.en) : S.lang === "zh" ? esc(t.zh) : esc(t.zh) + ' <span style="color:var(--mute)">' + esc(t.en) + "</span>"; }
+function fmtT(s) { s = Math.max(0, Math.round(s || 0)); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); }
+function parseT(v) { var p = String(v).trim().split(":").map(Number); if (p.some(isNaN)) return null; return p.reduce(function (a, b) { return a * 60 + b; }, 0); }
+function shortName(t) { return tName(t).replace(/（.*?）|\s*\(.*?\)/g, "").split(/\s*[\/／]\s*/)[0]; }
+function L(zh, en) { return S.lang === "en" ? en : zh; }
+function combo(t) { return Math.round(0.55 * t.stats.freq_score + 0.45 * t.imp * 20); }
+function fmtPages(p) { return p[0] === p[1] ? "p" + p[0] : "p" + p[0] + "–" + p[1]; }
+
+// ---------- term links ----------
+function linkify(s) {
+  return esc(s).replace(/\[\[([a-z0-9-]+)\|([^\]]+?)\]\]/g, function (_, id, txt) {
+    var t = D.byId[id]; if (!t) return txt;
+    return '<span class="t' + (P.t[id] === 2 ? " s2" : "") + '" data-id="' + id + '" style="--c:' + mcolor(t.module) + '" tabindex="0">' + txt + "</span>";
+  });
+}
+
+// ---------- popover ----------
+var pop = $("#pop"), popTimer;
+function showPop(el) {
+  var t = D.byId[el.dataset.id]; if (!t) return;
+  var g = t.g || {};
+  var html = '<h4><span class="dot" style="--c:' + mcolor(t.module) + '"></span>' + esc(tName(t)) + (S.lang === "both" ? ' <span class="tag">' + esc(t.en) + "</span>" : "") + "</h4>";
+  if (S.lang !== "en") html += "<p>" + linkStrip(g.hover_zh || "") + "</p>";
+  if (S.lang !== "zh") html += '<p class="' + (S.lang === "both" ? "en" : "") + '">' + linkStrip(g.hover_en || "") + "</p>";
+  html += '<div class="meta"><span>' + esc(modName(t.module)) + "</span><span>" + L("出现在 ", "in ") + t.stats.lectures + L(" 讲", " lectures") + "</span><span>" + L("点击看详解", "click for more") + "</span></div>";
+  pop.innerHTML = html;
+  var r = el.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+  var x = Math.min(Math.max(12, r.left + r.width / 2 - pw / 2), innerWidth - pw - 12);
+  var y = r.bottom + 8; if (y + ph > innerHeight - 10) y = r.top - ph - 8;
+  pop.style.left = x + "px"; pop.style.top = y + "px"; pop.classList.add("on");
+}
+function linkStrip(s) { return esc(String(s).replace(/\[\[[a-z0-9-]+\|([^\]]+?)\]\]/g, "$1")); }
+function hidePop() { pop.classList.remove("on"); }
+var coarse = matchMedia("(hover: none)").matches;
+document.addEventListener("mouseover", function (e) { var el = e.target.closest && e.target.closest(".t"); if (!el || coarse) return; clearTimeout(popTimer); popTimer = setTimeout(function () { showPop(el); }, 120); });
+document.addEventListener("mouseout", function (e) { if (e.target.closest && e.target.closest(".t")) { clearTimeout(popTimer); hidePop(); } });
+document.addEventListener("focusin", function (e) { var el = e.target.closest && e.target.closest(".t"); if (el) showPop(el); });
+document.addEventListener("focusout", hidePop);
+document.addEventListener("click", function (e) {
+  var el = e.target.closest && e.target.closest(".t,[data-term]");
+  if (el) { e.preventDefault(); hidePop(); openTerm(el.dataset.id || el.dataset.term); }
+});
+document.addEventListener("keydown", function (e) {
+  var el = e.target.closest && e.target.closest(".t");
+  if (el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openTerm(el.dataset.id); }
+  if (e.key === "/" && document.activeElement !== $("#q")) { e.preventDefault(); $("#q").focus(); }
+  if (e.key === "Escape") { $("#help").hidden = true; closeDrawer(); $("#results").hidden = true; }
+});
+
+// ---------- drawer ----------
+function setTab(tab) { S.tab = tab; $$(".dtabs [data-tab]").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.tab === tab); }); $("#dinner").hidden = tab !== "term"; $("#ninner").hidden = tab !== "notes"; if (tab === "notes") renderNotes(); }
+$$(".dtabs [data-tab]").forEach(function (b) { b.onclick = function () { if (b.dataset.tab === "term" && !S.term) return; setTab(b.dataset.tab); }; });
+$("#notesBtn").onclick = function () { var d = $("#drawer"); if (d.classList.contains("open") && S.tab === "notes") { d.classList.remove("open"); return; } d.classList.add("open"); setTab("notes"); };
+function closeDrawer() { $("#drawer").classList.remove("open"); if (S.slides) { S.slides = false; $("#svbox").hidden = true; $("#svbox").innerHTML = ""; $("#drawer").classList.remove("has-slides"); var sbt = $("#slideBtn"); if (sbt) sbt.setAttribute("aria-pressed", "false"); } S.term = null; $$(".t.focus").forEach(function (x) { x.classList.remove("focus"); }); if (S.view === "galaxy") refreshGraphColors(); }
+$("#dclose").onclick = closeDrawer;
+function block(cls, h, zh, en) {
+  if (!zh && !en) return "";
+  var both = S.lang === "both";
+  var inner = "";
+  if (S.lang !== "en" && zh) inner += '<p class="lang-zh">' + linkify(zh) + "</p>";
+  if (S.lang !== "zh" && en) inner += '<p class="lang-en">' + linkify(en) + "</p>";
+  return '<div class="blk ' + cls + '"><h5>' + h + "</h5>" + (both ? '<div class="cols two">' + inner + "</div>" : inner) + "</div>";
+}
+function openTerm(id) {
+  var t = D.byId[id]; if (!t) return;
+  S.term = id; var g = t.g || {};
+  var st = P.t[id] || 0;
+  var lecs = Object.keys(t.stats.per).sort(function (a, b) { return D.byCode[a].idx - D.byCode[b].idx; });
+  var maxM = Math.max.apply(null, lecs.map(function (c) { return t.stats.per[c].share; }).concat([0.0001]));
+  var rel = relatedOf(t, 10);
+  var h = '<div class="d-head"><div class="tag" style="color:' + mcolor(t.module) + '">● ' + esc(modName(t.module)) + " · " + esc(t.kind) + '</div><h2>' + esc(S.lang === "en" ? t.en : t.zh) + '</h2>' + (S.lang === "en" ? "" : '<div class="sub">' + esc(t.en) + "</div>") + "</div>";
+  h += '<div class="status" role="group" aria-label="学习状态">' +
+    ['<button data-st="0" aria-pressed="' + (st === 0) + '">○ ' + L("还没懂", "Not yet") + "</button>",
+     '<button data-st="1" aria-pressed="' + (st === 1) + '">◐ ' + L("看过了", "Seen it") + "</button>",
+     '<button data-st="2" aria-pressed="' + (st === 2) + '">● ' + L("能讲回", "Can explain") + "</button>",
+     '<button data-star aria-pressed="' + (!!P.s[id]) + '">★ ' + L("重点", "Key") + "</button>"].join("") + "</div>";
+  h += '<div class="tnote"><label class="tag" for="tnoteText">' + L("我对这个词的笔记", "My note on this term") + '</label><textarea id="tnoteText" rows="3" placeholder="' + L("用自己的话写一句。会自动保存。", "Say it in your own words. Saves automatically.") + '">' + esc(P.tn[id] || "") + "</textarea></div>";
+  h += '<div class="measure" style="--c:' + mcolor(t.module) + '"><span>' + L("课件频率", "Slide frequency") + '</span><div class="bar"><i style="width:' + t.stats.freq_score + '%"></i></div><span class="mono">' + t.stats.freq_score + "</span>" +
+    "<span>" + L("编辑重要度", "Editor's weight") + '</span><div class="stars">' + "★★★★★".slice(0, t.imp) + '<span style="opacity:.25">' + "★★★★★".slice(t.imp) + '</span></div><span class="mono">' + t.imp + "/5</span>" +
+    "<span>" + L("提及 / 覆盖", "Mentions / lectures") + '</span><span class="mono">' + t.stats.mentions + L(" 次", "") + " · " + t.stats.lectures + L(" 讲", " lect.") + '</span><span class="mono">L' + (g.level || "?") + "</span></div>";
+  if (!t.g) h += '<p class="note">' + L("这个词条的浅显解释还在生成中。", "Plain explanation not written yet.") + "</p>";
+  h += block("hero", L("一句话", "In one line"), g.hover_zh, g.hover_en);
+  h += block("", L("讲给高中生听", "Plain explanation"), g.explain_zh, g.explain_en);
+  h += block("", L("打个比方", "Analogy"), g.analogy_zh, g.analogy_en);
+  h += block("", L("精确定义", "Precise definition"), g.precise_zh, g.precise_en);
+  h += block("", L("在 Agent 里长什么样", "In an agent"), g.example_zh, g.example_en);
+  h += block("pm", L("实践意义", "In practice"), g.pm_zh, g.pm_en);
+  h += block("", L("常见误解", "Common pitfall"), g.pitfall_zh, g.pitfall_en);
+  if (t.ts && t.ts.length) {
+    h += '<div class="blk"><h5>' + L("在视频里（字幕定位）", "In the videos (caption match)") + '</h5><div class="d-chips">' + t.ts.slice(0, 12).map(function (x) {
+      var lec = D.byCode[x[0]]; return '<a class="chip small" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=' + lec.video + "&t=" + x[1] + 's">▶ ' + x[0] + " " + Math.floor(x[1] / 60) + ":" + String(x[1] % 60).padStart(2, "0") + "</a>";
+    }).join("") + "</div></div>";
+  }
+  if (lecs.length) {
+    h += '<div class="blk"><h5>' + L("出现在哪些课（按页面占比）", "Where it appears (share of slides)") + '</h5><div class="where">' + lecs.map(function (c) {
+      var p = t.stats.per[c], lec = D.byCode[c];
+      return '<button data-golec="' + c + '" data-page="' + p.pages[0] + '"><span class="mono">' + c + '</span><span>' + esc(LT(lec).replace(/^.*?[:：]\s*/, "")) + '</span><span class="bar" style="--c:' + mcolor(t.module) + '"><i style="width:' + Math.round(100 * p.share / maxM) + '%"></i></span><span class="mono" style="color:var(--faint)">' + p.pages.length + "p</span></button>";
+    }).join("") + "</div></div>";
+  }
+  if (rel.length) h += '<div class="blk"><h5>' + L("相关术语", "Related") + '</h5><div class="d-chips">' + rel.map(function (r) { return '<button class="chip small" data-term="' + r.id + '"><span class="dot" style="--c:' + mcolor(r.module) + '"></span>' + esc(tName(r)) + "</button>"; }).join("") + "</div></div>";
+  var papers = (t.papers || []).map(function (a) { return D.papers[a] ? [a, D.papers[a]] : null; }).filter(Boolean);
+  if (papers.length) h += '<div class="blk"><h5>' + L("相关论文（arXiv）", "Papers (arXiv)") + "</h5>" + papers.map(function (p) { return '<p style="margin:4px 0"><a target="_blank" rel="noopener" href="https://arxiv.org/abs/' + p[0] + '">' + esc(p[1].title) + "</a> <span class=\"mono\" style=\"color:var(--faint)\">" + p[1].year + "</span></p>"; }).join("") + "</div>";
+  h += '<p class="note">' + (g.confidence ? '<span class="conf ' + esc(g.confidence) + '">' + esc({ grounded: L("有课件依据", "grounded in slides"), general: L("通用知识", "general knowledge"), insufficient_source: L("资料不足，谨慎看待", "thin source, read with care") }[g.confidence] || g.confidence) + "</span> " : "") +
+    (g.source_refs && g.source_refs.length ? L("依据：", "Sources: ") + esc(g.source_refs.join(", ")) + "。" : "") + " " + L("解释由 AI 依据课件改写生成，不是课程官方内容。", "Explanations are AI-written paraphrases, not official course material.") + (g.note ? "<br>" + esc(g.note) : "") + "</p>";
+  $("#dinner").innerHTML = h; $("#dinner").scrollTop = 0;
+  $("#drawer").classList.add("open"); setTab("term");
+  $$(".t.focus").forEach(function (x) { x.classList.remove("focus"); });
+  $$('.t[data-id="' + id + '"]').forEach(function (x) { x.classList.add("focus"); });
+  $$("#dinner [data-st]").forEach(function (b) { b.onclick = function () { setStatus(id, +b.dataset.st); openTerm(id); }; });
+  var tn = $("#tnoteText"); tn.oninput = function () { if (tn.value.trim()) P.tn[id] = tn.value; else delete P.tn[id]; saveP(); };
+  $("#dinner [data-star]").onclick = function () { if (P.s[id]) delete P.s[id]; else P.s[id] = 1; saveP(); openTerm(id); };
+  $$("#dinner [data-golec]").forEach(function (b) { b.onclick = function () { go("watch", b.dataset.golec); }; });
+  if (S.view === "galaxy") { refreshGraphColors(); focusNode(id); }
+}
+function relatedOf(t, n) {
+  var seen = {}, out = [];
+  t.related.forEach(function (r) { if (D.byId[r] && !seen[r]) { seen[r] = 1; out.push(D.byId[r]); } });
+  (t.co || []).forEach(function (r) { if (D.byId[r] && !seen[r] && r !== t.id) { seen[r] = 1; out.push(D.byId[r]); } });
+  return out.slice(0, n);
+}
+
+// ---------- progress ----------
+function setStatus(id, v) { if (v) P.t[id] = v; else delete P.t[id]; saveP(); $$('.t[data-id="' + id + '"]').forEach(function (x) { x.classList.toggle("s2", v === 2); }); if (S.view === "rank") renderRank(); if (S.view === "me") renderMe(); }
+var dbRef = null, dirty = false, writing = false, flushT;
+function saveP() { store("atlas-progress", P); dirty = true; clearTimeout(flushT); flushT = setTimeout(flush, 700); }
+function flush() {
+  if (!dbRef || writing || !dirty) return; writing = true; dirty = false;
+  dbRef.set({ t: P.t, s: P.s, l: P.l, q: P.q, n: P.n, tn: P.tn, g: P.g, w: P.w, log: P.log.slice(-300), u: Date.now() }).then(function () { writing = false; if (dirty) flush(); syncMsg("进度已同步，换设备打开也在。", "Progress synced across devices."); }, function () { writing = false; dirty = true; syncMsg("同步失败，进度先存在这台设备上。", "Sync failed; saved on this device."); });
+}
+function clean(o, re, vals) { var r = {}; if (o && typeof o === "object") Object.keys(o).forEach(function (k) { if (re.test(k) && vals.indexOf(o[k]) >= 0) r[k] = o[k]; }); return r; }
+function cleanStr(o, re) { var r = {}; if (o && typeof o === "object") Object.keys(o).forEach(function (k) { if (re.test(k) && typeof o[k] === "string" && o[k]) r[k] = o[k].slice(0, 30000); }); return r; }
+function cleanW(o) { var r = {}; if (o && typeof o === "object") Object.keys(o).forEach(function (k) { var v = o[k]; if (/^\d{1,2}[ab]$/.test(k) && v && typeof v === "object") r[k] = { pos: +v.pos || 0, max: +v.max || 0, last: +v.last || 0 }; }); return r; }
+function cleanLog(a) { return Array.isArray(a) ? a.filter(function (e) { return e && /^\d{1,2}[ab]$/.test(e.c) && /^(open|pos|play)$/.test(e.a) && isFinite(e.t); }).map(function (e) { return { c: e.c, a: e.a, t: +e.t, p: +e.p || 0, q: +e.q || 0 }; }).slice(-300) : []; }
+function loadP(x) { x = x || {}; P = { n: cleanStr(x.n, /^\d{1,2}[ab]$/), tn: cleanStr(x.tn, /^[a-z0-9-]{1,40}$/), g: typeof x.g === "string" ? x.g.slice(0, 30000) : "", w: cleanW(x.w), log: cleanLog(x.log), t: clean(x.t, /^[a-z0-9-]{1,40}$/, [1, 2]), s: clean(x.s, /^[a-z0-9-]{1,40}$/, [1]), l: clean(x.l, /^\d{1,2}[ab]$/, [1]), q: clean(x.q, /^\d{1,2}[ab]-\d$/, [1]) }; }
+var syncPair = ["进度保存在这台设备上。", "Progress is saved on this device."];
+function syncText() { return L(syncPair[0], syncPair[1]); }
+function syncMsg(zh, en) { syncPair = [zh, en]; var el = $("#sync"); if (el) el.textContent = syncText(); }
+function initDb() {
+  loadP(store("atlas-progress"));
+  if (!window.claude || !window.claude.use) return;
+  window.claude.use("db").then(function (db) {
+    if (!db) return;
+    dbRef = db.doc("progress/atlas");
+    var slow = setTimeout(function () { syncMsg("同步暂时连不上，先用本机记录。", "Sync is slow; using this device."); }, 10000);
+    dbRef.onSnapshot(function (snap) {
+      if (snap.metadata && snap.metadata.hasPendingWrites) return;
+      if (!(snap.metadata && snap.metadata.fromCache)) clearTimeout(slow);
+      if (snap.exists) {
+        if (!dirty && !writing && !(document.activeElement && document.activeElement.tagName === "TEXTAREA")) { var before = JSON.stringify(P); loadP(snap.data()); if (JSON.stringify(P) !== before) { store("atlas-progress", P); rerender(); } }
+        syncMsg("进度已同步，换设备打开也在。", "Progress synced across devices.");
+      } else if (!(snap.metadata && snap.metadata.fromCache)) {
+        if (Object.keys(P.t).length || Object.keys(P.l).length || Object.keys(P.n).length || P.log.length) { dirty = true; flush(); }
+      }
+    }, function () { clearTimeout(slow); syncMsg("同步断开，进度存在这台设备上。", "Sync disconnected; saved on this device."); });
+  }, function () {});
+}
+
+// ---------- routing ----------
+function go(view, arg) {
+  var h = view === "watch" && arg ? "l-" + arg : view === "term" ? "t-" + arg : view;
+  if (location.hash.slice(1) !== h) location.hash = h; else route();
+}
+function route() {
+  var h = location.hash.slice(1) || "watch";
+  var m;
+  if ((m = /^l-(\d{1,2}[ab])$/.exec(h)) && D.byCode[m[1]]) { S.view = "watch"; S.lec = m[1]; }
+  else if ((m = /^t-([a-z0-9-]+)$/.exec(h)) && D.byId[m[1]]) { if (!S.view) S.view = "watch"; show(S.view); openTerm(m[1]); return; }
+  else if (["watch", "galaxy", "rank", "matrix", "me"].indexOf(h) >= 0) S.view = h;
+  show(S.view);
+}
+function show(v) {
+  if (v !== "watch" && S.slides) { S.slides = false; $("#svbox").hidden = true; $("#svbox").innerHTML = ""; $("#drawer").classList.remove("has-slides"); }
+  S.view = v;
+  $$("nav.views button").forEach(function (b) { b.setAttribute("aria-current", b.dataset.view === v); });
+  $$(".view").forEach(function (s) { s.hidden = s.id !== "v-" + v; });
+  if (v !== "galaxy" && G) G.pauseAnimation && G.pauseAnimation();
+  ({ watch: renderWatch, galaxy: renderGalaxy, rank: renderRank, matrix: renderMatrix, me: renderMe })[v]();
+}
+$$("nav.views button").forEach(function (b) { b.onclick = function () { go(b.dataset.view, b.dataset.view === "watch" ? S.lec : null); }; });
+window.addEventListener("hashchange", route);
+function rerender() { var gp = $("#gpanel"); if (gp) { gp.outerHTML = gpanelHtml(); wirePanel(); } show(S.view); if (S.term) openTerm(S.term); }
+$$(".seg button[data-lang]").forEach(function (b) { b.onclick = function () { S.lang = b.dataset.lang; store("atlas-lang", S.lang); paintLang(); rerender(); }; });
+var SKIN = store("atlas-skin") || "book";
+function paintSkin() { document.documentElement.setAttribute("data-skin", SKIN); $$("#skins button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.skin === SKIN); }); }
+$$("#skins button").forEach(function (b) { b.onclick = function () { SKIN = b.dataset.skin; store("atlas-skin", SKIN); paintSkin(); rerender(); refreshGraphColors(); }; });
+paintSkin();
+function paintLang() { $$(".seg button[data-lang]").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.lang === S.lang); });
+  var en = S.lang === "en"; $$("[data-zh]").forEach(function (e) { e.textContent = en ? e.dataset.en : e.dataset.zh; }); $$("[data-zh-ph]").forEach(function (e) { e.placeholder = en ? e.dataset.enPh : e.dataset.zhPh; }); document.documentElement.lang = S.lang === "en" ? "en" : "zh-CN"; }
+
+// ---------- search ----------
+var q = $("#q"), res = $("#results"), resSel = 0;
+function norm(s) { return String(s).toLowerCase().replace(/[\s\-_.]/g, ""); }
+q.addEventListener("input", function () {
+  var v = norm(q.value); if (!v) { res.hidden = true; return; }
+  var hits = D.terms.map(function (t) {
+    var keys = [t.zh, t.en, t.id].concat(t.aliases); var best = 0;
+    keys.forEach(function (k) { var n = norm(k); if (n === v) best = Math.max(best, 100); else if (n.indexOf(v) === 0) best = Math.max(best, 60); else if (n.indexOf(v) > 0) best = Math.max(best, 30); });
+    return [best ? best + combo(t) / 10 : 0, t];
+  }).filter(function (x) { return x[0]; }).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 12);
+  resSel = 0;
+  res.innerHTML = hits.length ? hits.map(function (x, i) { var t = x[1]; return '<button data-term="' + t.id + '" class="' + (i ? "" : "on") + '"><span class="dot" style="--c:' + mcolor(t.module) + '"></span><span>' + nameHTML(t) + "</span></button>"; }).join("") : '<div style="padding:10px;color:var(--mute)">' + L("没找到", "No match") + "</div>";
+  res.hidden = false;
+});
+q.addEventListener("keydown", function (e) {
+  var bs = $$("button", res); if (!bs.length) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[resSel].classList.remove("on"); resSel = (resSel + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length; bs[resSel].classList.add("on"); }
+  if (e.key === "Enter") { e.preventDefault(); bs[resSel].click(); }
+});
+res.addEventListener("click", function () { res.hidden = true; q.value = ""; q.blur(); });
+document.addEventListener("click", function (e) { if (!e.target.closest(".search")) res.hidden = true; });
+
+// ---------- watch view ----------
+function renderWatch() {
+  var el = $("#v-watch");
+  if (!S.lec) S.lec = suggestLecture();
+  var lec = D.byCode[S.lec];
+  var list = '<nav class="lec-list" aria-label="课程列表">', lastMod = "";
+  D.lectures.forEach(function (l) {
+    if (l.off) return;
+    if (l.module !== lastMod) { list += '<div class="mod">' + esc(LM(l)) + "</div>"; lastMod = l.module; }
+    list += '<button data-lec="' + l.code + '" aria-current="' + (l.code === S.lec) + '" class="' + (l.notes || l.slides ? "" : "off") + '"><span class="code">' + l.code + '</span><span><span class="ti">' + esc(LT(l)) + '</span><br><span class="dt">' + esc(l.date) + (l.plan ? " · " + L("计划 ", "plan ") + l.plan.slice(5) : "") + (l.video ? " · ▶" + watchPct(l) : "") + "</span></span>" + (P.l[l.code] ? '<span class="ok">✓</span>' : "<span></span>") + "</button>";
+  });
+  list += "</nav>";
+  el.innerHTML = '<div class="watch">' + list + '<article class="lec" id="lec"></article></div>';
+  $$(".lec-list button", el).forEach(function (b) { b.onclick = function () { S.embed = false; S.slidePage = 1; go("watch", b.dataset.lec); }; });
+  renderLecture(lec);
+  var cur = $(".lec-list [aria-current=true]", el); if (cur) cur.scrollIntoView({ block: "nearest" });
+}
+function suggestLecture() {
+  var today = new Date().toISOString().slice(0, 10), best = null;
+  D.lectures.forEach(function (l) { if (l.plan && !P.l[l.code] && (!best || l.plan < best.plan)) best = l; });
+  return best ? best.code : "1a";
+}
+function renderLecture(lec) {
+  var el = $("#lec"), n = lec.notes, both = S.lang === "both";
+  var h = '<div class="eyebrow"><span class="dot" style="--c:var(--accent)"></span><span>' + lec.code + " · " + esc(lec.date) + "</span>" + (lec.lecturer ? "<span>" + esc(lec.lecturer) + "</span>" : "") + "<span>" + esc(LM(lec)) + "</span>" + (lec.plan ? "<span>" + L("计划：", "plan: ") + lec.plan + "</span>" : "") + "</div>";
+  h += "<h1>" + esc(LT(lec)) + "</h1>" + (S.lang === "both" && lec.title_zh !== lec.title ? '<p class="why" style="margin-top:-8px">' + esc(lec.title) + "</p>" : "");
+  h += '<div class="actions">';
+  var canEmbed = window.ATLAS_EDITION !== "artifact";
+  if (lec.video) {
+    h += '<a class="btn primary" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=' + lec.video + '">▶ ' + L("在 YouTube 看", "Watch on YouTube") + "</a>";
+    if (canEmbed) h += '<button class="btn" id="embedBtn" aria-pressed="' + S.embed + '">' + L("页内播放", "Play here") + "</button>";
+  }
+  if (lec.slides && canEmbed) h += '<button class="btn" id="slideBtn" aria-pressed="' + !!S.slides + '">' + L("页内看幻灯片", "Slides here") + "</button>";
+  if (lec.slides) h += '<a class="btn" target="_blank" rel="noopener" href="' + esc(lec.slides) + '">' + L("新标签页打开 PDF", "Open PDF in new tab") + " ↗</a>";
+  if (lec.video) h += '<a class="btn" id="resumeBtn" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=' + lec.video + '&t=' + Math.floor((P.w[lec.code] || {}).pos || 0) + 's"' + ((P.w[lec.code] || {}).pos ? "" : " hidden") + ">" + L("从 ", "Resume at ") + fmtT((P.w[lec.code] || {}).pos) + L(" 继续", "") + "</a>";
+  h += '<button class="btn" id="watchedBtn" aria-pressed="' + (!!P.l[lec.code]) + '">' + (P.l[lec.code] ? "✓ " + L("已看完", "Watched") : L("标记看完", "Mark watched")) + "</button></div>";
+  if (lec.video) h += watchBox(lec);
+  var svHtml = ""; if (S.slides && lec.slides && canEmbed) svHtml = '<div class="slideview"><div class="sv-bar"><span class="tag">' + L("幻灯片", "Slides") + ' · p<span id="svPage">' + (S.slidePage || 1) + '</span></span><button class="chip small" id="svPrev">‹</button><button class="chip small" id="svNext">›</button><span class="spacer"></span><a class="chip small" target="_blank" rel="noopener" href="' + esc(lec.slides) + '">↗</a></div><iframe id="svFrame" title="slides" src="' + esc(lec.slides) + "#page=" + (S.slidePage || 1) + '&view=FitH"></iframe></div>';
+  var sb0 = $("#svbox"), dr = $("#drawer"); sb0.innerHTML = svHtml; sb0.hidden = !svHtml; dr.classList.toggle("has-slides", !!svHtml);
+  if (svHtml && !dr.classList.contains("open")) { dr.classList.add("open"); setTab(S.term ? "term" : "notes"); }
+  if (S.embed && lec.video) h += '<div class="player"><iframe id="ytp" src="https://www.youtube-nocookie.com/embed/' + lec.video + '?enablejsapi=1&start=' + Math.floor((P.w[lec.code] || {}).pos || 0) + '" title="lecture video" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div><p class="note" style="margin-top:-10px">' + L("如果这里是空白：当前页面不允许内嵌视频，请点「在 YouTube 看」。", "If blank, this page can't embed video here; use Watch on YouTube.") + "</p>";
+  if (!n) {
+    h += '<p class="empty">' + (lec.description ? esc(lec.description) + "<br>" : "") + (lec.slides || lec.video ? L("这一讲的笔记还没生成。", "Notes for this lecture are not written yet.") : L("这一讲没有公开的幻灯片或录像。", "No public slides or recording for this lecture.")) + "</p>";
+  } else {
+    if (S.lang !== "en") h += '<p class="tldr">' + linkify(n.tldr_zh) + "</p>";
+    if (S.lang !== "zh") h += '<p class="tldr' + (both ? " lang-en" : "") + '" style="' + (both ? "font-size:15px" : "") + '">' + linkify(n.tldr_en) + "</p>";
+    h += '<p class="why"><b>' + L("为什么重要 · ", "Why it matters · ") + "</b>" + linkify(S.lang === "en" ? n.why_en : n.why_zh) + "</p>";
+    if (n.watch_zh) h += '<p class="why"><b>' + L("看视频提示 · ", "Watching tip · ") + "</b>" + linkify(S.lang === "en" ? n.watch_en : n.watch_zh) + "</p>";
+    h += strip(lec);
+    n.sections.forEach(function (s) {
+      var pz = (s.points_zh || []).map(function (p) { return "<li>" + linkify(p) + "</li>"; }).join("");
+      var pe = (s.points_en || []).map(function (p) { return "<li>" + linkify(p) + "</li>"; }).join("");
+      var body = S.lang === "zh" ? "<ul>" + pz + "</ul>" : S.lang === "en" ? "<ul>" + pe + "</ul>" : '<div class="pair two"><ul>' + pz + '</ul><ul class="en">' + pe + "</ul></div>";
+      var pg = s.pages && lec.slides ? '<a class="pg" target="_blank" rel="noopener" href="' + esc(lec.slides) + "#page=" + s.pages[0] + '" title="' + L("在官方 PDF 打开这一页", "Open this page in the official PDF") + '">PDF<br>' + fmtPages(s.pages) + " ↗</a>" : "<span></span>";
+      h += '<section class="sec">' + pg + "<div><h3>" + esc(S.lang === "en" ? s.title_en : s.title_zh) + (both ? "<small>" + esc(s.title_en) + "</small>" : "") + "</h3>" + body + "</div></section>";
+    });
+    var cz = n.check_zh || [], ce = n.check_en || [];
+    h += '<div class="check"><h3>' + L("讲回自测：用自己的话讲出来再打勾", "Explain-back check: tick only after saying it in your own words") + "</h3>" + cz.map(function (c, i) {
+      var k = lec.code + "-" + i;
+      return '<label><input type="checkbox" data-q="' + k + '" ' + (P.q[k] ? "checked" : "") + "><span>" + (S.lang === "en" ? esc(ce[i] || c) : esc(c) + (both && ce[i] ? '<br><span class="lang-en" style="font-size:13.5px">' + esc(ce[i]) + "</span>" : "")) + "</span></label>";
+    }).join("") + "</div>";
+  }
+  var refs = (lec.readings || []).map(function (r) { return [r, 1]; }).concat((lec.references || []).map(function (r) { return [r, 0]; }));
+  if (refs.length) {
+    h += '<div class="refs"><h3>' + L("阅读与参考", "Readings & references") + ' <span class="tag">' + refs.length + "</span></h3>" + refs.map(function (x) {
+      var r = x[0], p = r.arxiv && D.papers[r.arxiv];
+      var link = /^https:\/\//.test(r.url) ? '<a target="_blank" rel="noopener" href="' + esc(r.url) + '">' + esc(r.label) + "</a>" : esc(r.label);
+      if (!p) return '<details><summary>' + (x[1] ? '<span class="rk">' + L("必读", "reading") + "</span> " : "") + link + "</summary></details>";
+      return '<details><summary>' + (x[1] ? '<span class="rk">' + L("必读", "reading") + "</span> " : "") + link + ' <span class="y">' + p.year + " · " + esc(p.title) + '</span></summary><p class="abs">' + esc(p.abstract) + ' <span class="mono">(arXiv abstract, CC0)</span></p></details>';
+    }).join("") + "</div>";
+  }
+  h += '<p class="foot">' + L("本页笔记、解释为 AI 根据公开课件改写的原创内容，非官方；幻灯片与录像版权归课程讲者所有，这里只做链接。", "Notes and explanations are original AI-written paraphrases, unofficial. Slides and recordings belong to the instructors and are only linked here.") + "</p>";
+  el.innerHTML = h;
+  var eb = $("#embedBtn"); if (eb) eb.onclick = function () { S.embed = !S.embed; renderLecture(lec); };
+  wireWatch(lec);
+  var sb = $("#slideBtn"); if (sb) sb.onclick = function () { S.slides = !S.slides; S.slidePage = S.slidePage || 1; renderLecture(lec); };
+  function gotoSlide(n) { n = Math.max(1, Math.min(lec.npages || 999, n)); S.slidePage = n; var f = $("#svFrame"); if (!f) { S.slides = true; renderLecture(lec); f = $("#svFrame"); } else { f.src = lec.slides + "#page=" + n + "&view=FitH"; $("#svPage").textContent = n; } if (innerWidth <= 900) f.closest(".slideview").scrollIntoView({ behavior: "smooth", block: "start" }); }
+  var pv = $("#svPrev"), nx = $("#svNext"); if (pv) { pv.onclick = function () { gotoSlide((S.slidePage || 1) - 1); }; nx.onclick = function () { gotoSlide((S.slidePage || 1) + 1); }; }
+  if (window.ATLAS_EDITION !== "artifact") $$(".sec .pg", el).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); gotoSlide(+(/#page=(\d+)/.exec(a.href) || [0, 1])[1]); }; });
+  $("#watchedBtn").onclick = function () { if (P.l[lec.code]) delete P.l[lec.code]; else P.l[lec.code] = 1; logW(lec.code, "pos", (P.w[lec.code] || {}).pos || 0); saveP(); renderWatch(); };
+  $$("[data-q]", el).forEach(function (c) { c.onchange = function () { if (c.checked) P.q[c.dataset.q] = 1; else delete P.q[c.dataset.q]; saveP(); }; });
+  $$("[data-strip]", el).forEach(function (c) { c.onclick = function () { openTerm(c.dataset.strip); }; });
+}
+// term-across-slides strip: where each key term shows up, in slide order
+function strip(lec) {
+  var keys = (lec.notes && lec.notes.key_terms || []).filter(function (id) { return D.byId[id] && D.byId[id].stats.per[lec.code]; }).slice(0, 9);
+  if (!keys.length || !lec.npages) return "";
+  var W = 900, rowH = 22, padL = 150, H = keys.length * rowH + 26, N = lec.npages;
+  var s = '<div class="strip"><div class="tag" style="margin-bottom:6px">' + L("关键词在幻灯片里的位置（点名字看详解）", "Where key terms appear across the slides") + '</div><svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="term positions">';
+  keys.forEach(function (id, i) {
+    var t = D.byId[id], y = 14 + i * rowH, c = cssColor(t.module);
+    s += '<text x="0" y="' + (y + 4) + '" data-strip="' + id + '" style="cursor:pointer;fill:' + c + '">' + esc(tName(t)).slice(0, 18) + "</text>";
+    s += '<line x1="' + padL + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="' + c + '" stroke-opacity=".18"/>';
+    t.stats.per[lec.code].pages.forEach(function (p) { var x = padL + (W - padL - 6) * (p - 1) / Math.max(1, N - 1); s += '<circle cx="' + x.toFixed(1) + '" cy="' + y + '" r="4" fill="' + c + '"><title>p' + p + "</title></circle>"; });
+  });
+  s += '<text x="' + padL + '" y="' + (H - 2) + '">p1</text><text x="' + (W - 30) + '" y="' + (H - 2) + '">p' + N + "</text></svg></div>";
+  return s;
+}
+
+
+// ---------- watch history ----------
+function watchPct(l) { var w = P.w[l.code]; if (!w || !l.dur || !w.max) return ""; return " " + Math.min(100, Math.round(100 * w.max / l.dur)) + "%"; }
+function logW(code, a, p, q) {
+  var now = Date.now(), last = P.log[P.log.length - 1];
+  if (a === "play" && last && last.c === code && last.a === "play" && now - last.t < 30 * 60000) { last.q = p; last.t = now; }
+  else P.log.push({ c: code, a: a, t: now, p: Math.round(p || 0), q: Math.round(q || p || 0) });
+  if (P.log.length > 300) P.log = P.log.slice(-300);
+}
+function setPos(code, sec, from) {
+  var l = D.byCode[code], w = P.w[code] || (P.w[code] = { pos: 0, max: 0, last: 0 });
+  w.pos = sec; w.max = Math.max(w.max, sec); w.last = Date.now();
+  if (l && l.dur && w.max >= 0.9 * l.dur) P.l[code] = 1;
+  logW(code, from || "pos", sec); saveP();
+}
+function watchBox(lec) {
+  var w = P.w[lec.code] || {}, pct = lec.dur ? Math.min(100, Math.round(100 * (w.max || 0) / lec.dur)) : 0;
+  var sessions = P.log.filter(function (e) { return e.c === lec.code; }).slice(-4).reverse();
+  return '<div class="watchbox"><div class="wb-row"><span class="tag">' + L("观看进度", "Watch progress") + '</span><span class="prog" style="flex:1;margin:0"><i style="width:' + pct + '%;background:var(--accent)"></i></span><span class="mono" style="font-size:13px">' + fmtT(w.max) + " / " + fmtT(lec.dur) + " · " + pct + '%</span></div>' +
+    '<div class="wb-row"><label class="tag" for="posIn">' + L("我看到了", "I am at") + '</label><input id="posIn" class="mono" value="' + fmtT(w.pos) + '" inputmode="numeric" aria-label="mm:ss"><button class="btn" id="posSave">' + L("记下进度", "Save position") + '</button><span class="sync" id="posMsg">' + (window.ATLAS_EDITION === "artifact" ? L("视频在 YouTube 新标签页里播放，看完一段回来记一下时间。", "The video plays in a YouTube tab; come back and log where you stopped.") : L("用「页内播放」时会自动记录。", "Play here to record automatically.")) + "</span></div>" +
+    (sessions.length ? '<div class="wb-log">' + sessions.map(function (e) { return "<span>" + logLine(e) + "</span>"; }).join("") + "</div>" : "") + "</div>";
+}
+function logLine(e) {
+  var d = new Date(e.t), when = (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  var what = e.a === "open" ? L("在 YouTube 打开", "opened on YouTube") + (e.p ? " @" + fmtT(e.p) : "") : e.a === "play" ? L("页内观看 ", "watched ") + fmtT(e.p) + "–" + fmtT(e.q) : L("记到 ", "logged ") + fmtT(e.p);
+  return '<span class="mono">' + when + "</span> " + what;
+}
+var ytTimer = null, ytPlayer = null;
+function wireWatch(lec) {
+  var ps = $("#posSave"); if (ps) ps.onclick = function () { var v = parseT($("#posIn").value); if (v == null || v < 0 || (lec.dur && v > lec.dur + 5)) { $("#posMsg").textContent = L("格式是 分:秒，比如 23:40", "Use m:ss, e.g. 23:40"); return; } setPos(lec.code, v, "pos"); renderLecture(lec); };
+  $$('#lec a.btn.primary, #resumeBtn').forEach(function (a) { a.addEventListener("click", function () { logW(lec.code, "open", (P.w[lec.code] || {}).pos || 0); saveP(); }); });
+  clearInterval(ytTimer); ytPlayer = null;
+  if (!$("#ytp")) return;
+  function attach() { ytPlayer = new YT.Player("ytp", { events: { onReady: function () { ytTimer = setInterval(function () { try { if (ytPlayer.getPlayerState() === 1) { var t = ytPlayer.getCurrentTime(); var w = P.w[lec.code] || {}; w.pos = t; P.w[lec.code] = w; w.max = Math.max(w.max || 0, t); w.last = Date.now(); if (lec.dur && w.max >= 0.9 * lec.dur) P.l[lec.code] = 1; logW(lec.code, "play", t); saveP(); } } catch (e) {} }, 10000); } } }); }
+  if (window.YT && YT.Player) attach();
+  else { window.onYouTubeIframeAPIReady = attach; if (!document.getElementById("ytapi")) { var sc = document.createElement("script"); sc.id = "ytapi"; sc.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(sc); } }
+}
+
+// ---------- notes panel ----------
+function noteKey() { return S.noteKey || (S.view === "watch" && S.lec ? S.lec : "g"); }
+function noteGet(k) { return k === "g" ? P.g : P.n[k] || ""; }
+function noteSet(k, v) { if (k === "g") P.g = v; else if (v.trim()) P.n[k] = v; else delete P.n[k]; saveP(); }
+function renderNotes() {
+  var el = $("#ninner"), k = noteKey(), lec = D.byCode[k];
+  var opts = '<option value="g"' + (k === "g" ? " selected" : "") + ">" + L("通用笔记", "General notes") + "</option>" + D.lectures.filter(function (l) { return l.notes || l.video; }).map(function (l) {
+    return '<option value="' + l.code + '"' + (l.code === k ? " selected" : "") + ">" + l.code + " · " + esc(LT(l).slice(0, 34)) + (P.n[l.code] ? " ✎" : "") + "</option>"; }).join("");
+  var pos = lec && (P.w[k] || {}).pos;
+  var h = '<h2 class="n-title">' + L("笔记", "Notes") + '</h2><select id="noteSel" aria-label="' + L("笔记归属", "Notebook") + '">' + opts + "</select>";
+  h += '<div class="n-tools">' + (lec && lec.video ? '<button class="chip small" id="insT">+ ' + L("时间点 ", "timestamp ") + fmtT(pos) + "</button>" : "") + (S.term ? '<button class="chip small" id="insTerm">+ ' + esc(tName(D.byId[S.term])) + "</button>" : "") + '<span class="sync" id="nsaved"></span></div>';
+  h += '<textarea id="noteText" placeholder="' + L("边看边记。支持 Markdown，自动保存，换设备也在。", "Take notes as you watch. Markdown is fine; saves automatically and syncs.") + '">' + esc(noteGet(k)) + "</textarea>";
+  h += '<div class="n-export"><button class="btn primary" id="expMd">' + L("导出 Markdown", "Export Markdown") + '</button><button class="btn" id="copyMd">' + L("复制全部", "Copy all") + '</button><span class="sync" id="expMsg"></span></div>';
+  var keys = Object.keys(P.n).sort(function (a, b) { return D.byCode[a].idx - D.byCode[b].idx; }), tk = Object.keys(P.tn);
+  h += '<div class="blk"><h5>' + L("已有笔记", "Your notes") + '</h5><div class="n-list">' + (P.g ? '<button data-nk="g">' + L("通用笔记", "General notes") + " <span class=\"mono\">" + P.g.length + "</span></button>" : "") +
+    keys.map(function (c) { return '<button data-nk="' + c + '">' + c + " · " + esc(LT(D.byCode[c]).slice(0, 30)) + ' <span class="mono">' + P.n[c].length + "</span></button>"; }).join("") +
+    tk.map(function (id) { return D.byId[id] ? '<button data-term="' + id + '">' + L("词条 · ", "Term · ") + esc(tName(D.byId[id])) + ' <span class="mono">' + P.tn[id].length + "</span></button>" : ""; }).join("") +
+    (!P.g && !keys.length && !tk.length ? '<p class="sync">' + L("还没有笔记。", "No notes yet.") + "</p>" : "") + "</div></div>";
+  el.innerHTML = h;
+  var ta = $("#noteText"), sv;
+  ta.oninput = function () { noteSet(k, ta.value); clearTimeout(sv); $("#nsaved").textContent = L("保存中…", "Saving…"); sv = setTimeout(function () { $("#nsaved").textContent = L("已保存", "Saved"); }, 800); };
+  function ins(txt) { var a = ta.selectionStart, b = ta.selectionEnd; ta.value = ta.value.slice(0, a) + txt + ta.value.slice(b); ta.selectionStart = ta.selectionEnd = a + txt.length; ta.focus(); ta.oninput(); }
+  var it = $("#insT"); if (it) it.onclick = function () { ins("[" + fmtT((P.w[k] || {}).pos) + "] "); };
+  var iterm = $("#insTerm"); if (iterm) iterm.onclick = function () { ins("**" + tName(D.byId[S.term]) + "** "); };
+  $("#noteSel").onchange = function () { S.noteKey = this.value; renderNotes(); };
+  $$("[data-nk]", el).forEach(function (b) { b.onclick = function () { S.noteKey = b.dataset.nk; renderNotes(); }; });
+  $("#expMd").onclick = exportMd;
+  $("#copyMd").onclick = function () { var md = buildMd(); navigator.clipboard.writeText(md).then(function () { $("#expMsg").textContent = L("已复制", "Copied"); }, function () { ta.value = md; ta.select(); $("#expMsg").textContent = L("复制被拦截：已把全部内容放进上面的框并选中，按 ⌘C。", "Clipboard blocked: everything is selected in the box above, press ⌘C."); }); };
+}
+function buildMd() {
+  var today = new Date().toISOString().slice(0, 10), o = [];
+  o.push("# Agent Atlas " + L("学习笔记", "study notes") + " · " + today, "");
+  o.push("## " + L("观看记录", "Watch history"), "", "| " + L("讲", "Lecture") + " | " + L("最远看到", "Furthest") + " | " + L("进度", "Progress") + " | " + L("上次", "Last") + " |", "|---|---|---|---|");
+  D.lectures.filter(function (l) { return l.video; }).forEach(function (l) { var w = P.w[l.code] || {}; o.push("| " + l.code + " " + LT(l) + " | " + fmtT(w.max) + " / " + fmtT(l.dur) + " | " + (l.dur ? Math.round(100 * (w.max || 0) / l.dur) : 0) + "%" + (P.l[l.code] ? " ✓" : "") + " | " + (w.last ? new Date(w.last).toISOString().slice(0, 16).replace("T", " ") : "–") + " |"); });
+  o.push("");
+  var keys = Object.keys(P.n).sort(function (a, b) { return D.byCode[a].idx - D.byCode[b].idx; });
+  if (keys.length) { o.push("## " + L("课程笔记", "Lecture notes"), ""); keys.forEach(function (c) { var l = D.byCode[c]; o.push("### " + c + " " + LT(l), "", P.n[c].trim(), ""); }); }
+  var tk = Object.keys(P.tn).filter(function (id) { return D.byId[id]; });
+  if (tk.length) { o.push("## " + L("术语笔记", "Term notes"), ""); tk.forEach(function (id) { var t = D.byId[id]; o.push("### " + tName(t) + (S.lang === "en" ? "" : " (" + t.en + ")") + " · " + [L("还没懂", "not yet"), L("看过", "seen"), L("能讲回", "can explain")][P.t[id] || 0], "", P.tn[id].trim(), ""); }); }
+  if (P.g && P.g.trim()) o.push("## " + L("通用笔记", "General notes"), "", P.g.trim(), "");
+  var ok = D.terms.filter(function (t) { return P.t[t.id] === 2; }).map(tName), seen = D.terms.filter(function (t) { return P.t[t.id] === 1; }).map(tName);
+  o.push("## " + L("术语掌握", "Terms"), "", "- " + L("能讲回", "Can explain") + " (" + ok.length + "): " + (ok.join(", ") || "–"), "- " + L("看过", "Seen") + " (" + seen.length + "): " + (seen.join(", ") || "–"), "");
+  return o.join("\n");
+}
+function exportMd() {
+  var md = buildMd(), name = "agent-atlas-notes-" + new Date().toISOString().slice(0, 10) + ".md", msg = $("#expMsg");
+  if (window.claude && window.claude.use) {
+    window.claude.use("downloads").then(function (dl) {
+      if (!dl) { msg.textContent = L("这里不能直接保存文件，请用「复制全部」。", "Saving isn't available here; use Copy all."); return; }
+      dl.save({ filename: name, data: md }).then(function () { msg.textContent = L("已保存 ", "Saved ") + name; }, function (e) { msg.textContent = e && e.code === "declined" ? L("已取消", "Cancelled") : L("没能保存，请用「复制全部」。", "Couldn't save; use Copy all."); });
+    });
+    return;
+  }
+  var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown" })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); msg.textContent = L("已保存 ", "Saved ") + name;
+}
+
+
+var HELP = {
+  watch: [["跟课页怎么用", "Using the Lectures view"], [
+    ["左边选一讲。中间是这一讲的原创笔记，按幻灯片顺序排。", "Pick a lecture on the left. The middle shows original notes in slide order."],
+    ["带下划线的词是术语：鼠标停上去看一句话解释，点一下右边打开完整词条。", "Underlined words are terms: hover for a one-liner, click to open the full entry on the right."],
+    ["每节左边的 PDF 页码：自己部署的版本里会在本页打开幻灯片并跳到那一页；claude.ai 里会开新标签页。", "The PDF page number beside each section opens the slides at that page (in-page when self-hosted, new tab on claude.ai)."],
+    ["看完一段视频回来，在「我看到了」填时间点再点「记下进度」，下次可以「从 mm:ss 继续」。", "After watching, type where you stopped and press Save position; next time use Resume."],
+    ["右上「笔记」打开笔记本：每讲一页，可插入时间点和当前术语，能导出 Markdown。", "Notes (top right) opens a notebook per lecture; insert timestamps and terms; export to Markdown."]]],
+  galaxy: [["星图怎么用", "Using the Galaxy"], [
+    ["每个球是一个术语，颜色是模块，大小是权重（可切换按频率或重要度）。", "Each sphere is a term: colour = module, size = weight (switch between frequency and importance)."],
+    ["拖动旋转，滚轮缩放，点球看词条，相关的线会高亮。", "Drag to orbit, scroll to zoom, click a sphere to open it and highlight its links."],
+    ["左边面板：点模块开关它，按住 ⌥/⌘ 点只看这一个；「只看某一讲」看这讲涉及的词；勾「隐藏我已能讲回的」只剩待学的。", "Panel: toggle modules (⌥/⌘-click to solo), filter by lecture, hide terms you can already explain."]]],
+  rank: [["排行怎么用", "Using Rank"], [
+    ["上面的词云是课件里出现最多的词，越大越常见。", "The word cloud shows the most frequent terms; bigger means more frequent."],
+    ["表格可点表头排序。「课件频率」是数出来的，「重要度」是编辑判断，「综合」是两者加权。", "Click headers to sort. Frequency is measured, Weight is editorial, Combined mixes both."],
+    ["用状态筛选只看「还没懂」，从综合分最高的开始学。", "Filter to Not yet and start from the highest Combined score."]]],
+  matrix: [["矩阵怎么读", "Reading the Matrix"], [
+    ["每行一个术语，每列一讲。颜色越深，这个词在这一讲占的页数越多（每行单独比较）。", "Rows are terms, columns are lectures. Darker = more of that lecture's slides use the term (compared within the row)."],
+    ["一整行都有色：贯穿全课的主线概念，要优先吃透。只有一两格深色：在那一讲集中讲，看那一讲就够。", "A row coloured all the way across is a course-wide thread: learn it first. One or two dark cells: it is taught in that lecture."],
+    ["竖着看一列：这一讲主要讲哪些概念，看视频前先扫一眼。", "Read a column to see what a lecture is about before watching it."],
+    ["点格子跳到那一讲，点左边术语名看词条。上方可切换显示前 30/45/80/全部。", "Click a cell to open that lecture, a term name to open its entry. Choose top 30/45/80/all above."]]],
+  me: [["我的页怎么用", "Using Progress"], [
+    ["术语三档：还没懂 / 看过了 / 能讲回。只有能用自己的话讲出来才点「能讲回」。", "Three levels per term: Not yet / Seen / Can explain. Only mark Can explain once you can say it in your own words."],
+    ["观看记录汇总每讲进度和最近的观看动作。", "Watch history sums up progress per lecture and recent activity."],
+    ["抽卡复习：先在心里讲一遍再翻面。", "Flashcards: explain it in your head first, then flip."],
+    ["「导出全部笔记和记录」把笔记、观看记录、掌握情况存成一个 Markdown 文件。", "Export saves notes, watch history and mastery as one Markdown file."]]]
+};
+function openHelp() { var x = HELP[S.view] || HELP.watch; $("#helpBody").innerHTML = "<h2>" + esc(L(x[0][0], x[0][1])) + "</h2><ol>" + x[1].map(function (i) { return "<li>" + esc(L(i[0], i[1])) + "</li>"; }).join("") + '</ol><p class="sync">' + esc(L("每个页面右上角的 ? 都会显示当前页面的说明。", "The ? button always explains the current view.")) + "</p>"; $("#help").hidden = false; }
+$("#helpBtn").onclick = openHelp; $("#helpClose").onclick = function () { $("#help").hidden = true; };
+$("#help").onclick = function (e) { if (e.target.id === "help") $("#help").hidden = true; };
+
+// ---------- galaxy ----------
+var G = null, gNodes = [], hoverId = null, labelEls = {};
+function hasGL() { try { var c = document.createElement("canvas"); return !!(window.WebGLRenderingContext && (c.getContext("webgl") || c.getContext("experimental-webgl"))); } catch (e) { return false; } }
+function filteredTerms() {
+  return D.terms.filter(function (t) {
+    if (S.mods && !S.mods[t.module]) return false;
+    if (t.stats.freq_score < S.minFreq) return false;
+    if (S.onlyGap && P.t[t.id] === 2) return false;
+    if (S.lecFilter && !t.stats.per[S.lecFilter]) return false;
+    return true;
+  });
+}
+function nodeSize(t) { var v = S.sizeBy === "freq" ? t.stats.freq_score : S.sizeBy === "imp" ? t.imp * 20 : combo(t); return 1 + Math.pow(v / 10, 1.6); }
+function buildGraphData() {
+  var ts = filteredTerms(), ok = {}; ts.forEach(function (t) { ok[t.id] = 1; });
+  var nodes = ts.map(function (t) { return { id: t.id, t: t, val: nodeSize(t) }; });
+  var links = [], seen = {};
+  ts.forEach(function (t) { t.related.forEach(function (r) { if (ok[r]) { var k = [t.id, r].sort().join("|"); if (!seen[k]) { seen[k] = 1; links.push({ source: t.id, target: r, kind: "rel" }); } } }); });
+  D.cooc.forEach(function (e) { if (ok[e[0]] && ok[e[1]]) { var k = [e[0], e[1]].sort().join("|"); if (!seen[k]) { seen[k] = 1; links.push({ source: e[0], target: e[1], kind: "co", w: e[2] }); } } });
+  if (S.showLec) {
+    D.lectures.forEach(function (l) {
+      if (!l.notes || (S.lecFilter && l.code !== S.lecFilter)) return;
+      nodes.push({ id: "L:" + l.code, lec: l, val: 6 });
+      (l.notes.key_terms || []).slice(0, 8).forEach(function (id) { if (ok[id]) links.push({ source: "L:" + l.code, target: id, kind: "lec" }); });
+    });
+  }
+  return { nodes: nodes, links: links };
+}
+function nodeColor(n) {
+  if (n.lec) return getComputedStyle(document.documentElement).getPropertyValue("--ink").trim();
+  var c = cssColor(n.t.module), focus = S.term || hoverId;
+  if (focus && n.id !== focus && !isNeighbor(focus, n.id)) return dim(c);
+  if (P.t[n.id] === 2) return c;
+  return c;
+}
+var nbr = {};
+function isNeighbor(a, b) { return nbr[a] && nbr[a][b]; }
+function dim(c) { return getComputedStyle(document.documentElement).getPropertyValue("--dim").trim(); }
+function refreshGraphColors() { if (G) { G.nodeColor(G.nodeColor()); G.linkColor(G.linkColor()); G.linkWidth(G.linkWidth()); } }
+function renderGalaxy() {
+  var el = $("#v-galaxy");
+  if (!el.dataset.ready) {
+    el.innerHTML = '<div class="galaxy"><canvas id="stars" aria-hidden="true"></canvas><div id="graph"></div><div id="labels"></div>' + gpanelHtml() + '<div class="legend-note" id="gnote"></div></div>';
+    el.dataset.ready = "1"; wirePanel(); starfield();
+    if (!hasGL() || typeof ForceGraph3D !== "function") { $("#graph").innerHTML = '<div class="nogl">' + L("这台设备或浏览器不支持 3D（WebGL）。请用「排行」和「矩阵」视图浏览同样的数据。", "3D (WebGL) is not available here. The Rank and Matrix views show the same data.") + "</div>"; return; }
+    var box = $("#graph");
+    G = ForceGraph3D({ controlType: "orbit" })(box)
+      .backgroundColor("rgba(0,0,0,0)")
+      .showNavInfo(false)
+      .nodeRelSize(3.2)
+      .nodeOpacity(0.95)
+      .nodeResolution(14)
+      .nodeLabel(function (n) {
+        if (n.lec) return '<div style="font:600 13px var(--f-body);background:var(--paper);color:var(--ink);padding:6px 9px;border-radius:8px;border:1px solid var(--line)">' + esc(n.lec.code + " · " + LT(n.lec)) + "</div>";
+        var g = n.t.g || {};
+        return '<div style="max-width:300px;font:13px/1.45 var(--f-body);background:var(--paper);color:var(--ink);padding:8px 10px;border-radius:10px;border:1px solid var(--line)"><b>' + nameHTML(n.t) + "</b><br>" + linkStrip(S.lang === "en" ? g.hover_en || "" : g.hover_zh || "") + "</div>";
+      })
+      .linkColor(function (l) { var f = S.term || hoverId; var a = typeof l.source === "object" ? l.source.id : l.source, b = typeof l.target === "object" ? l.target.id : l.target; if (f && (a === f || b === f)) return getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(); return l.kind === "co" ? getComputedStyle(document.documentElement).getPropertyValue("--edge2").trim() : getComputedStyle(document.documentElement).getPropertyValue("--edge").trim(); })
+      .linkWidth(function (l) { var f = S.term || hoverId; var a = typeof l.source === "object" ? l.source.id : l.source, b = typeof l.target === "object" ? l.target.id : l.target; return f && (a === f || b === f) ? 0.7 : l.kind === "rel" ? 0.35 : 0; })
+      .linkOpacity(0.6)
+      .linkDirectionalParticles(function (l) { var f = S.term || hoverId; var a = typeof l.source === "object" ? l.source.id : l.source, b = typeof l.target === "object" ? l.target.id : l.target; return f && (a === f || b === f) ? 3 : 0; })
+      .linkDirectionalParticleWidth(1.1)
+      .linkDirectionalParticleColor(function () { return getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(); })
+      .nodeColor(nodeColor)
+      .onNodeHover(function (n) { hoverId = n && !n.lec ? n.id : null; box.style.cursor = n ? "pointer" : "default"; refreshGraphColors(); })
+      .onNodeClick(function (n) { if (n.lec) { go("watch", n.lec.code); return; } openTerm(n.id); })
+      .onBackgroundClick(function () { closeDrawer(); });
+    G.d3Force("charge").strength(-45);
+    // constellations: pull each module toward its own anchor on a sphere
+    var anchors = {}; MOD_ORDER.forEach(function (m, i) { var phi = Math.acos(1 - 2 * (i + 0.5) / MOD_ORDER.length), th = Math.PI * (1 + Math.sqrt(5)) * i; anchors[m] = { x: 230 * Math.sin(phi) * Math.cos(th), y: 230 * Math.cos(phi), z: 230 * Math.sin(phi) * Math.sin(th) }; });
+    var fnodes = [];
+    function modForce(alpha) { fnodes.forEach(function (n) { var a = n.lec ? { x: 0, y: 0, z: 0 } : anchors[n.t.module]; var k = (n.lec ? 0.01 : 0.12) * alpha; n.vx += (a.x - n.x) * k; n.vy += (a.y - n.y) * k; n.vz += (a.z - n.z) * k; }); }
+    modForce.initialize = function (ns) { fnodes = ns; };
+    G.d3Force("module", modForce);
+    S.anchors = anchors;
+    G.cooldownTime(7000).warmupTicks(60);
+    G.onEngineStop(function () { if (!S.fitted) { S.fitted = true; S.hold = Date.now() + 1500; G.zoomToFit(900, 30); } });
+    G.d3Force("link").distance(function (l) { return l.kind === "rel" ? 34 : l.kind === "lec" ? 50 : 70; }).strength(function (l) { return l.kind === "rel" ? 0.25 : l.kind === "lec" ? 0.2 : 0.02; });
+    S.fitGraph = function () { if (box.clientWidth > 0 && box.clientHeight > 0) G.width(box.clientWidth).height(box.clientHeight); };
+    new ResizeObserver(function () { S.fitGraph(); }).observe(box);
+    labelLoop();
+    autoRotate();
+  }
+  if (G) { G.resumeAnimation && G.resumeAnimation(); requestAnimationFrame(function () { S.fitGraph(); }); updateGraph(); }
+}
+function updateGraph() {
+  var gd = buildGraphData(); nbr = {};
+  gd.links.forEach(function (l) { var a = l.source, b = l.target; (nbr[a] = nbr[a] || {})[b] = 1; (nbr[b] = nbr[b] || {})[a] = 1; });
+  gNodes = gd.nodes; G.graphData(gd);
+  var labeled = gd.nodes.filter(function (n) { return !n.lec; }).sort(function (a, b) { return b.val - a.val; }).slice(0, 20).map(function (n) { return n.id; });
+  var lab = $("#labels"); lab.innerHTML = ""; labelEls = {};
+  labeled.concat(gd.nodes.filter(function (n) { return n.lec; }).map(function (n) { return n.id; })).forEach(function (id) { var s = document.createElement("span"); var n = gd.nodes.filter(function (x) { return x.id === id; })[0]; s.textContent = n.lec ? n.lec.code : shortName(n.t); if (n.lec) s.style.color = "var(--accent)"; lab.appendChild(s); labelEls[id] = s; });
+  MOD_ORDER.forEach(function (m) { if (S.mods && !S.mods[m]) return; var s = document.createElement("span"); s.className = "const"; s.textContent = modName(m); s.style.color = mcolor(m); lab.appendChild(s); labelEls["M:" + m] = s; });
+  S.fitted = false;
+  clearTimeout(S.fitT); S.fitT = setTimeout(function () { if (G && S.view === "galaxy") { S.hold = Date.now() + 1200; G.zoomToFit(700, 30); } }, 1800);
+  $("#gnote").innerHTML = gd.nodes.length + L(" 个术语 · ", " terms · ") + gd.links.length + L(" 条连线<br>拖动旋转 · 滚轮缩放 · 点星球看详解", " links<br>drag to orbit · scroll to zoom · click a node");
+}
+function labelLoop() {
+  requestAnimationFrame(labelLoop);
+  if (!G || S.view !== "galaxy") return;
+  var box = $("#graph"), w = box.clientWidth, h = box.clientHeight;
+  if (S.anchors) MOD_ORDER.forEach(function (m) {
+    var el = labelEls["M:" + m]; if (!el) return; var a = S.anchors[m], c = { x: 0, y: 0, z: 0 }, k = 0;
+    gNodes.forEach(function (n) { if (n.t && n.t.module === m && n.x !== undefined) { c.x += n.x; c.y += n.y; c.z += n.z; k++; } });
+    if (!k) { el.style.display = "none"; return; }
+    var p = G.graph2ScreenCoords(c.x / k, c.y / k + 34, c.z / k); el.style.display = ""; el.style.left = p.x + "px"; el.style.top = p.y + "px"; el.style.opacity = S.term || hoverId ? ".12" : ".5";
+  });
+  gNodes.forEach(function (n) {
+    var el = labelEls[n.id]; if (!el || n.x === undefined) return;
+    var p = G.graph2ScreenCoords(n.x, n.y, n.z);
+    var vis = p.x > 0 && p.x < w && p.y > 0 && p.y < h;
+    el.style.display = vis ? "" : "none";
+    if (vis) { el.style.left = p.x + "px"; el.style.top = p.y + "px"; el.style.opacity = (S.term || hoverId) && n.id !== (S.term || hoverId) && !isNeighbor(S.term || hoverId, n.id) ? ".15" : "1"; }
+  });
+}
+function starfield() {
+  var c = $("#stars"), ctx = c.getContext("2d"), pts = [], still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function size() { var r = devicePixelRatio || 1; c.width = c.clientWidth * r; c.height = c.clientHeight * r; ctx.setTransform(r, 0, 0, r, 0, 0); pts = []; for (var i = 0; i < 260; i++) pts.push([Math.random() * c.clientWidth, Math.random() * c.clientHeight, Math.random() * 1.3 + 0.2, Math.random() * 6.28]); }
+  size(); new ResizeObserver(size).observe(c);
+  (function tick(t) {
+    if (S.view === "galaxy") {
+      var ink = getComputedStyle(document.documentElement).getPropertyValue("--faint").trim();
+      ctx.clearRect(0, 0, c.width, c.height); ctx.fillStyle = ink;
+      pts.forEach(function (p) { ctx.globalAlpha = still ? 0.5 : 0.25 + 0.5 * (0.5 + 0.5 * Math.sin(p[3] + t / 900)); ctx.beginPath(); ctx.arc(p[0], p[1], p[2], 0, 6.29); ctx.fill(); });
+    }
+    if (!still) requestAnimationFrame(tick);
+  })(0);
+}
+var rot = { on: true, a: 0 };
+function autoRotate() {
+  var dist = 420;
+  setInterval(function () {
+    if (!G || !rot.on || S.view !== "galaxy" || S.term || hoverId || Date.now() < (S.hold || 0)) return;
+    var cam = G.cameraPosition(); rot.a = Math.atan2(cam.x, cam.z) + 0.0025; var r = Math.hypot(cam.x, cam.z) || dist;
+    G.cameraPosition({ x: r * Math.sin(rot.a), z: r * Math.cos(rot.a) });
+  }, 30);
+}
+function focusNode(id) {
+  if (!G) return; var n = gNodes.filter(function (x) { return x.id === id; })[0]; if (!n || n.x === undefined) return;
+  var d = 110, r = 1 + d / Math.hypot(n.x, n.y, n.z || 1);
+  G.cameraPosition({ x: n.x * r, y: n.y * r, z: n.z * r }, n, 1200);
+}
+function gpanelHtml() {
+  return '<div class="gpanel" id="gpanel"><button class="toggle" id="gfold">' + L("收起", "Hide") + "</button><h2>" + L("知识星图", "Knowledge galaxy") + "</h2><p>" + L("每颗星是一个术语。大小 = 权重，颜色 = 模块，连线 = 相关或常在同一页出现。", "Each star is a term. Size = weight, colour = module, links = related or co-occurring on a slide.") + '</p><div id="gbody">' +
+    '<div class="row"><span class="tag">' + L("模块", "Modules") + '</span><div class="chips" id="gmods"></div></div>' +
+    '<div class="row"><span class="tag">' + L("星球大小按", "Size by") + '</span><div class="seg" style="margin-top:6px" id="gsize"><button data-s="combo">' + L("综合", "Combined") + '</button><button data-s="freq">' + L("课件频率", "Frequency") + '</button><button data-s="imp">' + L("重要度", "Importance") + "</button></div></div>" +
+    '<div class="row"><span class="tag">' + L("最低频率", "Min frequency") + ' <span class="mono" id="gminv">0</span></span><input type="range" id="gmin" min="0" max="60" step="2" value="0"></div>' +
+    '<div class="row"><span class="tag">' + L("只看某一讲", "One lecture") + '</span><select id="glec"><option value="">' + L("全部课程", "All lectures") + "</option>" + D.lectures.filter(function (l) { return l.notes || l.npages; }).map(function (l) { return '<option value="' + l.code + '">' + l.code + " · " + esc(LT(l).slice(0, 40)) + "</option>"; }).join("") + "</select></div>" +
+    '<label class="ck"><input type="checkbox" id="glecn"> ' + L("显示课程节点", "Show lecture nodes") + "</label>" +
+    '<label class="ck"><input type="checkbox" id="ggap"> ' + L("隐藏我已能讲回的", "Hide terms I can explain") + "</label>" +
+    '<label class="ck"><input type="checkbox" id="grot" checked> ' + L("自动旋转", "Auto-rotate") + "</label></div></div>";
+}
+function wirePanel() {
+  if (!S.mods) { S.mods = {}; MOD_ORDER.forEach(function (m) { S.mods[m] = true; }); }
+  $("#gmods").innerHTML = MOD_ORDER.map(function (m) { return '<button class="chip small" data-m="' + m + '" aria-pressed="' + S.mods[m] + '"><span class="dot" style="--c:' + mcolor(m) + '"></span>' + esc(modName(m)) + "</button>"; }).join("");
+  $$("#gmods [data-m]").forEach(function (b) { b.onclick = function (e) {
+    var m = b.dataset.m;
+    if (e.altKey || e.metaKey) { MOD_ORDER.forEach(function (x) { S.mods[x] = x === m; }); } else S.mods[m] = !S.mods[m];
+    $$("#gmods [data-m]").forEach(function (x) { x.setAttribute("aria-pressed", S.mods[x.dataset.m]); }); updateGraph(); }; });
+  $$("#gsize button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.s === S.sizeBy); b.onclick = function () { S.sizeBy = b.dataset.s; $$("#gsize button").forEach(function (x) { x.setAttribute("aria-pressed", x.dataset.s === S.sizeBy); }); updateGraph(); }; });
+  $("#gmin").oninput = function () { S.minFreq = +this.value; $("#gminv").textContent = this.value; clearTimeout(this._t); this._t = setTimeout(updateGraph, 150); };
+  $("#glec").onchange = function () { S.lecFilter = this.value; updateGraph(); };
+  $("#glecn").onchange = function () { S.showLec = this.checked; updateGraph(); };
+  $("#ggap").onchange = function () { S.onlyGap = this.checked; updateGraph(); };
+  $("#grot").onchange = function () { rot.on = this.checked; };
+  $("#gfold").onclick = function () { var b = $("#gbody"); b.hidden = !b.hidden; this.textContent = b.hidden ? L("展开", "Show") : L("收起", "Hide"); };
+}
+
+// ---------- rank ----------
+function renderRank() {
+  var el = $("#v-rank");
+  var ts = D.terms.filter(function (t) { return (!S.rankMod || t.module === S.rankMod) && (!S.rankStatus || String(P.t[t.id] || 0) === S.rankStatus); });
+  var k = S.sort.k, d = S.sort.d;
+  var val = { combo: combo, freq: function (t) { return t.stats.freq_score; }, men: function (t) { return t.stats.mentions; }, lec: function (t) { return t.stats.lectures; }, imp: function (t) { return t.imp; }, lvl: function (t) { return (t.g && t.g.level) || 9; }, name: function (t) { return tName(t).toLowerCase(); }, st: function (t) { return P.t[t.id] || 0; } };
+  ts.sort(function (a, b) { var x = val[k](a), y = val[k](b); return (x > y ? 1 : x < y ? -1 : 0) * d || combo(b) - combo(a); });
+  var cloudTs = D.terms.slice().sort(function (a, b) { return b.stats.freq_score - a.stats.freq_score; }).slice(0, 42);
+  var mx = cloudTs[0].stats.freq_score;
+  cloudTs.sort(function (a, b) { return a.id < b.id ? -1 : 1; });
+  var h = '<div class="pad"><h1>' + L("重要性排行", "Importance ranking") + '</h1><p class="lede">' + L("两种权重分开看：<b>课件频率</b>是机器数出来的（术语出现在多少页、多少讲；已去掉重复动画页和参考文献行）；<b>编辑重要度</b>是我按「做 Agent 产品必须懂」打的分。综合 = 55% 频率 + 45% 重要度。", "Two separate weights: <b>slide frequency</b> is measured (share of slide pages and number of lectures, after removing animation duplicates and citation lines); <b>editor's weight</b> is a judgement of how essential it is for building agent products. Combined = 55% frequency + 45% weight.") + "</p>";
+  h += '<div class="cloud" aria-label="高频词">' + cloudTs.map(function (t) { var f = t.stats.freq_score / mx; return '<span data-term="' + t.id + '" style="--c:' + mcolor(t.module) + ";font-size:" + (12 + 26 * f).toFixed(1) + "px;opacity:" + (0.55 + 0.45 * f).toFixed(2) + '">' + esc(tName(t)) + "</span>"; }).join("") + "</div>";
+  h += '<div class="filters"><button class="chip small" data-rm="" aria-pressed="' + !S.rankMod + '">' + L("全部模块", "All") + "</button>" + MOD_ORDER.map(function (m) { return '<button class="chip small" data-rm="' + m + '" aria-pressed="' + (S.rankMod === m || !S.rankMod) + '"><span class="dot" style="--c:' + mcolor(m) + '"></span>' + esc(modName(m)) + "</button>"; }).join("") +
+    '<span style="width:12px"></span><button class="chip small" data-rs="" aria-pressed="' + !S.rankStatus + '">' + L("全部状态", "Any status") + '</button><button class="chip small" data-rs="0" aria-pressed="' + (S.rankStatus === "0" || !S.rankStatus) + '">○ ' + L("还没懂", "Not yet") + '</button><button class="chip small" data-rs="1" aria-pressed="' + (S.rankStatus === "1" || !S.rankStatus) + '">◐ ' + L("看过", "Seen") + '</button><button class="chip small" data-rs="2" aria-pressed="' + (S.rankStatus === "2" || !S.rankStatus) + '">● ' + L("能讲回", "Can explain") + "</button></div>";
+  var cols = [["#", null], [L("术语", "Term"), "name"], [L("综合", "Combined"), "combo"], [L("课件频率", "Frequency"), "freq"], [L("提及", "Mentions"), "men"], [L("讲数", "Lectures"), "lec"], [L("重要度", "Weight"), "imp"], [L("难度", "Level"), "lvl"], [L("我的状态", "Status"), "st"]];
+  h += '<div class="tablewrap"><table><thead><tr>' + cols.map(function (c) { return "<th" + (c[1] ? ' data-k="' + c[1] + '"' : "") + (c[1] === k ? ' aria-sort="' + (d > 0 ? "ascending" : "descending") + '"' : "") + ">" + c[0] + (c[1] === k ? (d > 0 ? " ↑" : " ↓") : "") + "</th>"; }).join("") + "</tr></thead><tbody>";
+  h += ts.map(function (t, i) {
+    var st = P.t[t.id] || 0;
+    return '<tr data-term="' + t.id + '"><td class="num" style="color:var(--faint)">' + (i + 1) + '</td><td><span class="dot" style="--c:' + mcolor(t.module) + '"></span> ' + nameHTML(t) + (P.s[t.id] ? ' <span class="stars">★</span>' : "") + '</td><td class="num">' + combo(t) + '<span class="bar" style="--c:var(--accent)"><i style="width:' + combo(t) + '%"></i></span></td><td class="num">' + t.stats.freq_score + '<span class="bar" style="--c:' + mcolor(t.module) + '"><i style="width:' + t.stats.freq_score + '%"></i></span></td><td class="num">' + t.stats.mentions + '</td><td class="num">' + t.stats.lectures + '</td><td class="stars">' + "★★★★★".slice(0, t.imp) + '</td><td class="num">' + ((t.g && t.g.level) || "–") + '</td><td><span class="st s' + st + '">' + [L("还没懂", "Not yet"), L("看过", "Seen"), L("能讲回", "Can explain")][st] + "</span></td></tr>";
+  }).join("") + "</tbody></table></div></div>";
+  el.innerHTML = h;
+  $$("th[data-k]", el).forEach(function (th) { th.onclick = function () { var kk = th.dataset.k; S.sort = { k: kk, d: S.sort.k === kk ? -S.sort.d : (kk === "name" || kk === "lvl" ? 1 : -1) }; renderRank(); }; });
+  $$("[data-rm]", el).forEach(function (b) { b.onclick = function () { S.rankMod = b.dataset.rm || null; renderRank(); }; });
+  $$("[data-rs]", el).forEach(function (b) { b.onclick = function () { S.rankStatus = b.dataset.rs; renderRank(); }; });
+}
+
+// ---------- matrix ----------
+var mxN = 45;
+function renderMatrix() {
+  var el = $("#v-matrix");
+  var lecs = D.lectures.filter(function (l) { return l.npages; });
+  var ts = D.terms.filter(function (t) { return (!S.mods || S.mods[t.module]) && t.stats.lectures > 0; }).sort(function (a, b) { return combo(b) - combo(a); }).slice(0, mxN);
+  var h = '<div class="pad"><h1>' + L("术语 × 课程 矩阵", "Terms × lectures") + '</h1><p class="lede">' + L("每格的深浅 = 这个术语在这一讲里占了多少页（按行归一）。一眼看出：哪些词贯穿全课，哪些只在某一讲集中出现。点格子跳到那一讲。", "Cell shade = share of that lecture's slides mentioning the term (normalised per row). Spot the threads that run through the whole course versus the ones concentrated in one lecture. Click a cell to jump there.") + '</p><div class="filters"><span class="tag">' + L("显示前", "Show top") + '</span><div class="seg">' + [30, 45, 80, 165].map(function (n) { return '<button data-n="' + n + '" aria-pressed="' + (mxN === n) + '">' + n + "</button>"; }).join("") + "</div></div>";
+  h += '<div class="mx"><table><thead><tr><th class="rowh"></th>' + lecs.map(function (l) { return '<th class="colh" title="' + esc(LT(l)) + '">' + l.code + " " + esc(LT(l).replace(/^.*?[:：]\s*/, "").slice(0, 16)) + "</th>"; }).join("") + "</tr></thead><tbody>";
+  ts.forEach(function (t) {
+    var mx = Math.max.apply(null, lecs.map(function (l) { return (t.stats.per[l.code] || {}).share || 0; })) || 1;
+    h += '<tr><th class="rowh"><span class="t" data-id="' + t.id + '" style="--c:' + mcolor(t.module) + '">' + esc(tName(t)) + "</span></th>" + lecs.map(function (l) {
+      var p = t.stats.per[l.code]; if (!p) return '<td><button style="--c:' + mcolor(t.module) + ';--v:0" disabled aria-label="0"></button></td>';
+      return '<td><button style="--c:' + mcolor(t.module) + ";--v:" + (0.15 + 0.85 * p.share / mx).toFixed(2) + '" data-cell="' + l.code + '" title="' + esc(tName(t)) + " · " + l.code + " · " + p.pages.length + L(" 页", " pages") + '"></button></td>';
+    }).join("") + "</tr>";
+  });
+  h += "</tbody></table></div></div>";
+  el.innerHTML = h;
+  $$("[data-n]", el).forEach(function (b) { b.onclick = function () { mxN = +b.dataset.n; renderMatrix(); }; });
+  $$("[data-cell]", el).forEach(function (b) { b.onclick = function () { go("watch", b.dataset.cell); }; });
+}
+
+// ---------- me ----------
+var card = null, reveal = false;
+function renderMe() {
+  var el = $("#v-me");
+  var n = D.terms.length, s2 = 0, s1 = 0; D.terms.forEach(function (t) { if (P.t[t.id] === 2) s2++; else if (P.t[t.id] === 1) s1++; });
+  var vids = D.lectures.filter(function (l) { return l.video; }), watched = vids.filter(function (l) { return P.l[l.code]; }).length;
+  var qs = Object.keys(P.q).length;
+  var core = D.terms.filter(function (t) { return t.imp >= 5; }), coreOk = core.filter(function (t) { return P.t[t.id] === 2; }).length;
+  var next = D.byCode[suggestLecture()];
+  var h = '<div class="pad"><h1>' + L("我的学习", "My progress") + '</h1><p class="lede">' + L("「讲回」规则：只有能用自己的话讲出来，才算「能讲回」。", "Explain-back rule: a term only counts once you can explain it in your own words.") + ' <span class="sync" id="sync">' + esc(syncText()) + "</span></p>";
+  h += '<div class="me-grid">';
+  h += '<div class="card"><h3>' + L("术语掌握", "Terms") + '</h3><div class="big">' + s2 + "<small>/ " + n + L(" 能讲回", " can explain") + '</small></div><div class="prog"><i style="width:' + (100 * s2 / n) + '%;background:var(--good)"></i><i style="width:' + (100 * s1 / n) + '%;background:var(--warn)"></i></div><div class="sync">● ' + s2 + L(" 能讲回 · ◐ ", " explain · ◐ ") + s1 + L(" 看过 · ○ ", " seen · ○ ") + (n - s1 - s2) + L(" 还没懂", " not yet") + "</div></div>";
+  h += '<div class="card"><h3>' + L("核心 5 星术语", "Five-star core terms") + '</h3><div class="big">' + coreOk + "<small>/ " + core.length + '</small></div><div class="prog"><i style="width:' + (100 * coreOk / core.length) + '%;background:var(--accent)"></i></div><div class="sync">' + L("面试和做产品最常被问到的那一批", "The ones interviews and product work lean on most") + "</div></div>";
+  h += '<div class="card"><h3>' + L("录像", "Recordings") + '</h3><div class="big">' + watched + "<small>/ " + vids.length + L(" 讲看完", " watched") + '</small></div><div class="prog"><i style="width:' + (100 * watched / vids.length) + '%;background:var(--m-core)"></i></div><div class="sync">' + L("讲回自测已勾 ", "Explain-back ticks: ") + qs + "</div></div>";
+  h += '<div class="card"><h3>' + L("下一讲", "Next lecture") + '</h3><p style="margin:0 0 8px"><b>' + next.code + "</b> " + esc(LT(next)) + "</p>" + (next.plan ? '<p class="sync" style="margin:0 0 10px">' + L("计划在 ", "Planned for ") + next.plan + "</p>" : "") + '<button class="btn primary" data-goto="' + next.code + '">' + L("去跟课", "Open it") + "</button></div>";
+  h += "</div>";
+  var vl = D.lectures.filter(function (l) { return l.video; }), recent = P.log.slice(-14).reverse();
+  h += '<div class="card" style="margin-top:14px"><h3>' + L("观看记录", "Watch history") + '</h3><div class="wh">' + vl.map(function (l) { var w = P.w[l.code] || {}, pct = l.dur ? Math.min(100, Math.round(100 * (w.max || 0) / l.dur)) : 0; return '<button data-goto="' + l.code + '"><span class="mono">' + l.code + '</span><span>' + esc(LT(l)) + '</span><span class="prog" style="margin:0"><i style="width:' + pct + '%;background:' + (P.l[l.code] ? "var(--good)" : "var(--accent)") + '"></i></span><span class="mono">' + pct + "%</span></button>"; }).join("") + "</div>" +
+    (recent.length ? '<div class="wb-log" style="margin-top:12px">' + recent.map(function (e) { return "<span>" + e.c + " · " + logLine(e) + "</span>"; }).join("") + "</div>" : '<p class="sync">' + L("还没有记录。去跟课页点「在 YouTube 看」或记下进度。", "Nothing yet. Open a lecture on YouTube or log your position.") + "</p>") +
+    '<div class="row" style="margin-top:12px"><button class="btn" id="meExport">' + L("导出全部笔记和记录（Markdown）", "Export all notes and history (Markdown)") + '</button> <span class="sync" id="expMsg"></span></div></div>';
+  // flashcards
+  var pool = D.terms.filter(function (t) { return P.t[t.id] !== 2 && t.g; }).sort(function (a, b) { return combo(b) - combo(a); }).slice(0, 60);
+  if (!card || !D.byId[card] || P.t[card] === 2) { card = pool.length ? pool[Math.floor(Math.random() * Math.min(pool.length, 25))].id : null; reveal = false; }
+  h += '<div class="card flash" style="margin-top:14px">';
+  if (card) {
+    var t = D.byId[card], g = t.g || {};
+    h += '<div class="tag">' + L("抽卡复习 · 先在心里讲一遍，再翻面", "Flashcard · explain it in your head, then flip") + '</div><div class="q" style="color:' + mcolor(t.module) + '">' + esc(S.lang === "en" ? t.en : t.zh) + '</div><div class="sync">' + (S.lang === "en" ? "" : esc(t.en) + " · ") + esc(modName(t.module)) + "</div>";
+    if (reveal) h += '<div class="a">' + block("hero", L("一句话", "In one line"), g.hover_zh, g.hover_en) + block("", L("打个比方", "Analogy"), g.analogy_zh, g.analogy_en) + block("pm", L("实践意义", "In practice"), g.pm_zh, g.pm_en) + "</div>";
+    h += '<div class="row">' + (reveal ? '<button class="btn" data-fc="0">○ ' + L("还没懂", "Not yet") + '</button><button class="btn" data-fc="1">◐ ' + L("差不多", "Almost") + '</button><button class="btn primary" data-fc="2">● ' + L("我讲得出来", "I can explain it") + "</button>" : '<button class="btn primary" id="flip">' + L("翻面", "Flip") + "</button>") + '<button class="btn" id="skip">' + L("换一张", "Skip") + '</button><button class="btn" data-term="' + card + '">' + L("看完整词条", "Full entry") + "</button></div>";
+  } else h += "<p>" + L("全部能讲回了。可以去星图里关掉「隐藏已掌握」复盘一遍。", "Everything is marked. Nice.") + "</p>";
+  h += "</div>";
+  // gaps list
+  var gaps = D.terms.filter(function (t) { return t.imp >= 4 && P.t[t.id] !== 2; }).sort(function (a, b) { return combo(b) - combo(a); }).slice(0, 24);
+  h += '<div class="card" style="margin-top:14px"><h3>' + L("优先补的 4–5 星术语", "Four- and five-star terms to close next") + '</h3><div class="d-chips">' + gaps.map(function (t) { return '<button class="chip small" data-term="' + t.id + '"><span class="dot" style="--c:' + mcolor(t.module) + '"></span>' + esc(tName(t)) + "</button>"; }).join("") + "</div></div>";
+  if (D.meta.personal && D.meta.personal.length) h += '<div class="card" style="margin-top:14px"><h3>' + L("说明", "About") + "</h3>" + D.meta.personal.map(function (p) { return '<p style="margin:6px 0">' + linkify(S.lang === "en" ? p[1] : p[0]) + "</p>"; }).join("") + "</div>";
+  h += '<div class="foot">' + esc(D.meta.notice[S.lang === "en" ? 1 : 0]) + "<br>" + L("数据生成于 ", "Data built ") + esc(D.meta.built) + "</div></div>";
+  el.innerHTML = h;
+  var f = $("#flip"); if (f) f.onclick = function () { reveal = true; renderMe(); };
+  var sk = $("#skip"); if (sk) sk.onclick = function () { card = null; renderMe(); };
+  $$("[data-fc]", el).forEach(function (b) { b.onclick = function () { setStatus(card, +b.dataset.fc); card = null; renderMe(); }; });
+  $$("[data-goto]", el).forEach(function (b) { b.onclick = function () { go("watch", b.dataset.goto); }; });
+  var me = $("#meExport"); if (me) me.onclick = exportMd;
+}
+
+// ---------- boot ----------
+function boot(data) {
+  D.meta = data.meta; D.papers = data.papers || {}; D.cooc = data.cooc || [];
+  D.terms = data.terms; D.terms.forEach(function (t) { D.byId[t.id] = t; });
+  D.lectures = data.lectures; D.lectures.forEach(function (l, i) { l.idx = i; D.byCode[l.code] = l; });
+  paintLang(); initDb(); route();
+}
+function load(name) { return fetch(name).then(function (r) { if (!r.ok) throw new Error(name + " " + r.status); return r.json(); }); }
+Promise.all([load("data/terms.json"), load("data/lectures.json"), load("data/meta.json"), load("data/papers.json")]).then(function (a) {
+  boot({ terms: a[0], lectures: a[1], meta: a[2], papers: a[3], cooc: a[2].cooc });
+}).catch(function (e) { $("#v-watch").hidden = false; $("#v-watch").innerHTML = '<p class="empty">数据没加载出来：' + esc(e.message) + "。如果是直接双击打开的本地文件，请用 <code>make serve</code> 启动本地服务器。</p>"; });
+})();
+</script>
+
+</body></html>

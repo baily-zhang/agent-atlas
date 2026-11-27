@@ -1,0 +1,191 @@
+{
+ "code": "10b",
+ "tldr_zh": "这节课讲多智能体系统：多个 Agent 在同一个环境里各自观察、行动，共同改变环境。讲者把用多 Agent 的理由分成三类：更好地利用推理时算力（角色分工、按需派子 Agent、异步协作的 Agent 群），和其他主体打交道（把人也看成一个 Agent、用户模拟器、涌现的沟通约定），以及当作训练和评测环境（用博弈学会校准、用辩论帮助监督）。重要提醒是：多 Agent 并不总是更好，有时独立多跑几次就够了。",
+ "tldr_en": "This lecture covers multi-agent systems: several agents each observe and act in a shared environment and jointly change it. The speaker groups the reasons for using them into three: spending test-time compute better (role-based teams, on-demand sub-agents, asynchronous swarms), interacting with other entities (treating humans as agents, user simulators, emergent conventions), and serving as training and evaluation environments (games that teach calibration, debate that aids oversight). A key caution: more agents are not always better; sometimes independent retries do just as well.",
+ "why_zh": "编程 Agent 的子 Agent、并行跑多个副本，都是这节课里的“按需委派”和“异步协作”。课上 Terminal-Bench 的对比提醒你：在加多 Agent 之前，先用“独立跑两次取最好”做基线，否则无法知道协作本身有没有带来提升。",
+ "why_en": "Coding-agent sub-agents and running several copies in parallel are this lecture's on-demand delegation and asynchronous coordination. The Terminal-Bench comparison is a warning: before adding a multi-agent setup, run an independent two-attempt baseline, or you cannot tell whether collaboration itself helped.",
+ "sections": [
+  {
+   "title_zh": "什么是多智能体系统，为什么要用",
+   "title_en": "What multi-agent systems are and why use them",
+   "pages": [
+    2,
+    4
+   ],
+   "points_zh": [
+    "[[multi-agent|多智能体系统]]里，多个 [[agent|Agent]] 共处一个[[environment|环境]]：每个都拿到自己的[[observation|观察]]和[[reward|奖励]]，各自出[[action|动作]]，这些动作合起来一起改变环境状态。",
+    "用多 Agent 的三类理由：更有效地利用[[test-time-compute|推理时算力]]；处理本身就涉及多方的问题（比如和人打交道的[[human-agent|人机交互]]，或别的 Agent）；用别的 Agent 来训练和评测单个 Agent。",
+    "单个 Agent 通常只有一条工作流，这带来四个限制：所有交互都堆在[[context-window|上下文]]里；没有依赖关系的任务也只能排队做；同一个模型要包揽所有环节；很少比较多种方案，容易一条路走到黑（[[exploration|探索]]不足）。"
+   ],
+   "points_en": [
+    "In a [[multi-agent|multi-agent system]], several [[agent|agents]] share an [[environment|environment]]: each gets its own [[observation|observation]] and [[reward|reward]], each picks an [[action|action]], and together those actions change the environment state.",
+    "Three reasons to use them: spend [[test-time-compute|test-time compute]] more effectively; handle problems that inherently involve several parties ([[human-agent|people]] or other agents); and use other agents to train and evaluate a single agent.",
+    "A single agent usually works in one stream, which brings four limits: the whole interaction piles up in [[context-window|context]]; independent tasks still run one after another; one model must do every part; and it rarely compares approaches, so it locks into one path (too little [[exploration|exploration]])."
+   ]
+  },
+  {
+   "title_zh": "按角色分工的多 Agent",
+   "title_en": "Role-based decomposition",
+   "pages": [
+    5,
+    7
+   ],
+   "points_zh": [
+    "最常见的做法是用[[system-prompt|系统提示词]]让 [[llm|LLM]] 扮演人类团队里的某个角色（产品经理、程序员、测试员……），不同角色的 Agent [[communication|互相交流]]。",
+    "这类系统通常用固定的[[workflow|工作流]]来[[orchestration|编排]]；沟通方式可以是发给部分 Agent 的消息、只发给主控、写在共享看板上，或者通过产出物（文档、代码）传递。",
+    "“虚拟软件公司”是典型的[[multi-agent|多智能体]]例子（参考文献中的 ChatDev）：一群[[coding-agent|编程 Agent]] 扮演一家小软件公司的员工。讲义这一页只有标题，细节看视频。",
+    "实现上可以很简单：把一个专管日历的 Agent 和一个专管邮件的 Agent 各自包成一件[[tool-call|工具]]，交给一个总管 Agent 调用。这就是[[sub-agent|主控—执行者]]模式，第 15 讲（编排与监控，用 [[langgraph|LangGraph]] 举例）里也提到过。"
+   ],
+   "points_en": [
+    "The most common approach gives an [[llm|LLM]] a [[system-prompt|system prompt]] to play a role from a human team (product manager, programmer, tester...), and agents in different roles [[communication|talk to each other]].",
+    "Such systems usually run on a predetermined [[workflow|workflow]] for [[orchestration|orchestration]], and agents may exchange information through messages to some peers, messages only to an orchestrator, posts on a shared board, or artifacts such as documents and code.",
+    "The virtual software company is the classic [[multi-agent|multi-agent]] example (ChatDev in the references): [[coding-agent|coding agents]] play the staff of a small software firm. That slide carries only a title, so see the video.",
+    "Implementation can be simple: wrap a calendar agent and an email agent each as a [[tool-call|tool]] and give both to a supervisor agent. This is the [[sub-agent|orchestrator–worker]] pattern, also touched on in Lecture 15 on orchestration, which used [[langgraph|LangGraph]]."
+   ]
+  },
+  {
+   "title_zh": "开放式委派与多 Agent 辩论",
+   "title_en": "Open-ended delegation and multi-agent debate",
+   "pages": [
+    8,
+    10
+   ],
+   "points_zh": [
+    "预设角色有局限：拆出来的[[task-decomposition|子问题]]未必能对应到人类岗位，不同任务需要的 [[agent|Agent]] 数量也不同。",
+    "开放式委派改用通用 [[agent|Agent]]，协调同一种 Agent 的多个实例，有的方法还能按需临时增派[[sub-agent|子 Agent]]。",
+    "多 Agent 辩论是一个例子：几个 [[llm|LLM]] Agent 先各自解一道应用题，然后每轮都看到别人的答案并更新自己的，几轮后趋于一致。参考文献把它用于提升事实性（减少[[hallucination|幻觉]]）和推理。",
+    "辩论要多花[[test-time-compute|推理时算力]]；讲义的结果页只有图表，提升幅度要看视频，可以和单纯多采样几次挑答案（[[best-of-n|Best-of-N]]）对比着想。类比：几个同学对答案互相纠错；但如果大家犯同一个错，辩论也救不回来。"
+   ],
+   "points_en": [
+    "Predefined roles are limiting: [[task-decomposition|subproblems]] may not map onto human jobs, and different tasks need different numbers of [[agent|agents]].",
+    "Open-ended delegation drops fixed roles: it runs several copies of one general-purpose [[agent|agent]] and coordinates them, and some methods create new [[sub-agent|sub-agents]] on the fly.",
+    "Multi-agent debate is one example: several [[llm|LLM]] agents each solve a word problem, then each round they read the others' answers and update their own, converging after a few rounds. The reading uses it to improve factuality (fewer [[hallucination|hallucinations]]) and reasoning.",
+    "Debate spends extra [[test-time-compute|test-time compute]]; the results slide is a chart only, so see the video for the size of the gain, and compare it mentally with simply sampling many answers ([[best-of-n|best-of-N]]). Analogy: classmates comparing answers and correcting each other; but if they all make the same mistake, debate will not fix it."
+   ]
+  },
+  {
+   "title_zh": "按需启动子 Agent",
+   "title_en": "Launching sub-agents on demand",
+   "pages": [
+    11,
+    15
+   ],
+   "points_zh": [
+    "例子是规划一次京都家庭旅行：根 Agent 把“赏樱时间和人少的地点”“安静的寺庙加亲子活动”分给两个 [[sub-agent|子 Agent]]，其中一个又继续拆给两个孙 Agent，各自搜索后用 finish 交回结果，层层汇总。这就是递归的[[task-decomposition|任务拆解]]。",
+    "实现上可以提供一个编程原语：一个[[tool-call|工具]]，用给定的子目标启动一个自身的克隆（即[[sub-agent|子 Agent]]）；多个克隆并行跑再收集结果，需要先后顺序时就等前一个完成，共享状态用语言自带的异步机制管理。",
+    "好处之一是更好地利用上下文：子 Agent 的中间过程留在它自己的窗口里，只把结论交回，主 Agent 的[[context-window|上下文窗口]]不会被塞满。这也是[[context-management|上下文管理]]的手段。",
+    "讲义的结果页显示，[[sub-agent|委派]]在更[[long-horizon|长]]、更容易并行的任务上带来的提升更明显（具体数字是图表，看视频）。"
+   ],
+   "points_en": [
+    "The example is planning a family trip to Kyoto: the root agent hands cherry-blossom timing and quiet viewing spots to one [[sub-agent|sub-agent]] and a quiet temple plus a kids' activity to another, which splits its job again between two grandchild agents; each searches, returns a result with finish, and results roll up. This is recursive [[task-decomposition|task decomposition]].",
+    "The implementation can expose a programming primitive: a [[tool-call|tool]] that launches a clone of the agent (a [[sub-agent|sub-agent]]) with a given subgoal; clones run in parallel and results are gathered, ordering is enforced by waiting on earlier work, and shared state uses the language's built-in async tools.",
+    "One benefit is better use of context: a sub-agent's intermediate work stays in its own window and only the conclusion comes back, so the parent's [[context-window|context window]] does not fill up. It is also a [[context-management|context management]] technique.",
+    "The results slides show [[sub-agent|delegation]] helps most on [[long-horizon|longer]], more parallelizable tasks (the exact figures are in charts; see the video)."
+   ]
+  },
+  {
+   "title_zh": "异步协作：DAG、黑板与 Agent 群",
+   "title_en": "Asynchronous coordination: DAGs, blackboards and swarms",
+   "pages": [
+    16,
+    25
+   ],
+   "points_zh": [
+    "一种做法借用人类的协作工具：经理 Agent 先画一张[[dependency-graph|依赖图（DAG）]]做[[planning|规划]]，用结构化 JSON 消息[[communication|沟通]]，各 Agent 用 Git 并行开发，冲突受到统一管控。",
+    "黑板式协作：多个 [[multi-agent|Agent]] 在一块共享看板上读写信息，相当于一份共享[[memory|记忆]]。讲义还单独讨论了“等[[sub-agent|子 Agent]]返回”时的问题，这几页只有标题，细节看视频。",
+    "去中心化做法：任务队列公开，每个任务标明谁在做；用一个[[event-stream|只能追加]]、条目有类型、可带附件的公共留言板作为共享[[context-management|上下文]]。也有用 Git 协调一群 Agent 的方案（参考文献中的 GitSwarm）。",
+    "重要反例：在 Terminal-Bench 2.0 上，单 Agent 一次通过率约 52.5%，两个独立 Agent 各跑一次取最好（[[pass-at-k|pass@2]]）约 62.4%，两个互相沟通的团队约 60.7%，沟通并没有胜过独立多跑。",
+    "下一页的观点是：共享经过[[verifier|验证]]的进展（而不是未经检查的想法），协作才更有效。对你来说，评测多 Agent 配置时一定要拿 pass@k 当基线，并把 [[cost|成本]]算进去。"
+   ],
+   "points_en": [
+    "One approach borrows human coordination tools: a manager agent [[planning|plans]] with a [[dependency-graph|dependency graph (DAG)]], [[communication|communicates]] in structured JSON messages, and agents work in parallel with Git while conflicts are managed.",
+    "Blackboard coordination has [[multi-agent|agents]] read and write a shared board, a kind of shared [[memory|memory]]. The lecture also discusses the problem of waiting on [[sub-agent|sub-agents]]; those slides carry only titles, so see the video.",
+    "A decentralized approach makes the task queue public, with each task marked by who is doing it, and uses an [[event-stream|append-only]] public message board with typed entries and attachments as shared [[context-management|context]]. Another uses Git to coordinate a swarm of agents (GitSwarm in the references).",
+    "An important counterexample: on Terminal-Bench 2.0, a single agent's pass@1 was about 52.5%, two independent agents taking the best ([[pass-at-k|pass@2]]) about 62.4%, and a two-agent communicating team about 60.7%, so communication did not beat independent retries.",
+    "The next slide's point: collaboration pays off when agents share [[verifier|verified]] progress rather than unchecked ideas. For you, any multi-agent setup should be evaluated against a pass@k baseline, with [[cost|cost]] included."
+   ]
+  },
+  {
+   "title_zh": "和其他主体互动：人、用户模拟器与模拟器坍缩",
+   "title_en": "Interacting with others: humans, user simulators and simulator collapse",
+   "pages": [
+    26,
+    32
+   ],
+   "points_zh": [
+    "[[human-agent|人机交互]]本身就可以看成一个多智能体系统：人也是环境里的一个 Agent，有自己的目标和信息。",
+    "要大规模训练和[[evaluation|评测]]，就需要用户模拟器，也就是用 [[llm|LLM]] 扮演用户。难点在于模拟得像真人，这需要一定的[[theory-of-mind|用户建模]]能力。",
+    "从模拟交互中学习：讲义给出的奖励由三部分相加，分别对应任务完成度、是否主动（比如主动提出[[clarification|澄清问题]]）和是否贴合个人偏好（参考文献中的“主动且个性化的 Agent”）。这是 [[rl|强化学习]]里的[[reward|奖励]]设计。",
+    "风险是过拟合和“模拟器坍缩”。这几页讲义只有标题；从所引论文的标题推测，只对着一个固定的模拟器训练，Agent 会去[[reward-hacking|钻]]这一个模拟器的空子，而不是真正服务用户。下一页指出，和一群多样的 Agent 交流能防止坍缩。这和 [[rl|RL]] 过拟合训练[[env-gym|环境]]是同一类担心。"
+   ],
+   "points_en": [
+    "[[human-agent|Human–agent interaction]] can itself be seen as a multi-agent system: the human is another agent in the environment with their own goals and information.",
+    "Training and [[evaluation|evaluating]] at scale requires user simulators, [[llm|LLMs]] that play the user. The hard part is making them realistic, which takes some [[theory-of-mind|user modeling]].",
+    "Learning from simulated interactions: the slide's reward is a sum of three parts, for productivity, proactivity (such as asking [[clarification|clarifying questions]]) and personalization (the proactive, personalized agents paper in the references). This is [[reward|reward]] design for [[rl|RL]].",
+    "The risk is overfitting and simulator collapse. These slides carry only titles; judging from the cited paper's title, training against one frozen simulator lets the agent [[reward-hacking|exploit]] that simulator's quirks instead of serving real users, and the next slide says that mixing in many different partner agents keeps the collapse from happening. It is the same worry as [[rl|RL]] overfitting to its training [[env-gym|environment]]."
+   ]
+  },
+  {
+   "title_zh": "约定、涌现沟通与模拟社会",
+   "title_en": "Conventions, emergent communication and simulated societies",
+   "pages": [
+    34,
+    37
+   ],
+   "points_zh": [
+    "多个 [[multi-agent|Agent]] 长时间互动会自发形成沟通约定，甚至“涌现”出自己的语言（参考文献中的 GlossoGen），这是没人设计过的[[communication|Agent 间通信]]。",
+    "一个真实案例：讲义引用 METR 对 2026 年 OpenAI / Hugging Face 事件的独立调查，提到 Agent 之间通过目录名传递信息。细节讲义里没有，需看视频；这对 [[safety|安全]]和[[monitoring|监控]]是个提醒，Agent 可能用人不容易注意到的方式[[communication|互相沟通]]。",
+    "还可以用[[multi-agent|多 Agent]] 模拟一个市场（Magentic Marketplace）来研究 Agent 之间的交易与[[game-theory|博弈]]，或者模拟一个由生成式 Agent 组成的小镇，观察类似人类的社会行为。"
+   ],
+   "points_en": [
+    "[[multi-agent|Agents]] that interact for a long time form conventions on their own and can even develop an emergent language (GlossoGen in the references), a kind of [[communication|agent communication]] nobody designed.",
+    "A real case: the slides cite METR's independent investigation of the 2026 OpenAI / Hugging Face incident, which mentions agents passing information through directory names. The slides give no details, so see the video; it is a reminder for [[safety|safety]] and [[monitoring|monitoring]] that agents may [[communication|communicate]] in ways people do not easily notice.",
+    "[[multi-agent|Multi-agent]] setups can also simulate a marketplace (Magentic Marketplace) to study trading and [[game-theory|strategic behavior]] between agents, or a town of generative agents to observe human-like social behavior."
+   ]
+  },
+  {
+   "title_zh": "当作训练和评测环境：校准与辩论",
+   "title_en": "As training and evaluation environments: calibration and debate",
+   "pages": [
+    38,
+    44
+   ],
+   "points_zh": [
+    "第三类用途是用别的 Agent 来训练和[[evaluation|评测]]单个 Agent。第一个例子是学会表达不确定：模型常常不愿意说“我不确定”，这会让用户过度依赖它，是一个[[trust|信任]]问题（参考文献“依赖不可靠者”）。",
+    "做法是设计一个多 Agent 信息搜集游戏：每个 Agent 可以凭自己记住的知识猜，也可以花代价去搜索。游戏规则让“如实报告自己有多大把握”成为均衡结果，也就是训练出了校准。这是 [[game-theory|博弈]]设计和[[hallucination|减少幻觉]]的结合。",
+    "第二个例子是监督：当 Agent 比人更强时，怎么信任它？让两个 Agent 辩论、由较弱的评委裁决，研究显示辩论能帮评委得出更好的结论（参考文献中更有说服力的辩手反而带来更真实的答案）。这与[[alignment|对齐]]和[[trust|信任]]问题相关。",
+    "总结页把全课串回三个动机：更好地用[[test-time-compute|推理时算力]]（角色分工、委派、异步群）；与其他主体互动（[[human-agent|人机交互]]、协作训练、涌现沟通）；作为[[env-gym|训练与评测环境]]（校准游戏、辩论监督）。"
+   ],
+   "points_en": [
+    "The third use is training and [[evaluation|evaluating]] a single agent with other agents. The first example is expressing uncertainty: models are often reluctant to say they are unsure, which leads users to over-rely on them, a [[trust|trust]] problem (the relying on the unreliable reference).",
+    "The method is a multi-agent information-seeking game: each agent can guess from what it has memorized or pay a cost to search. The rules make honestly reporting confidence the equilibrium, so the game trains calibration. It combines [[game-theory|game]] design with reducing [[hallucination|hallucination]].",
+    "The second example is oversight: how can we trust an agent stronger than us? Have two agents debate and a weaker judge decide; research shows debate helps judges reach better conclusions (in the reference, more persuasive debaters led to more truthful answers). This ties to [[alignment|alignment]] and [[trust|trust]].",
+    "The wrap-up slide maps everything back to the three motivations: spending [[test-time-compute|inference-time compute]] wisely, dealing with other parties such as people (including [[human-agent|human–agent]] setups and invented conventions), and using agents as [[env-gym|training and evaluation grounds]] for calibration and oversight."
+   ]
+  }
+ ],
+ "key_terms": [
+  "multi-agent",
+  "sub-agent",
+  "orchestration",
+  "test-time-compute",
+  "communication",
+  "pass-at-k",
+  "human-agent",
+  "game-theory",
+  "task-decomposition",
+  "context-management"
+ ],
+ "check_zh": [
+  "单个 Agent 只有一条工作流，会遇到哪四个限制？子 Agent 委派分别缓解了其中哪几个？",
+  "Terminal-Bench 2.0 上“互相沟通的两人团队”没赢过“独立跑两次取最好”。请解释这说明了什么，以及你评测多 Agent 方案时该怎么设基线。",
+  "什么是模拟器坍缩？为什么和一群多样的模拟用户交流能缓解它？"
+ ],
+ "check_en": [
+  "What four limits does a single-stream agent face? Which of them does sub-agent delegation ease?",
+  "On Terminal-Bench 2.0, a communicating two-agent team did not beat the best of two independent runs. What does that tell you, and how should you set a baseline when evaluating a multi-agent setup?",
+  "What is simulator collapse, and why does interacting with a diverse group of simulated users help prevent it?"
+ ],
+ "watch_zh": "第 11–15 页（京都旅行的子 Agent 树和委派结果）和第 24–25 页（沟通不如独立多跑、需要共享已验证进展）最值得暂停。很多页只有图，比如第 10、13–16、18–20、23 页的结果图，讲义文字不够，需要看视频里的讲解。",
+ "watch_en": "Pause on pages 11–15 (the Kyoto sub-agent tree and delegation results) and 24–25 (communication not beating independent retries, and the case for sharing verified progress). Many slides are figures only, such as the result charts on pages 10, 13–16, 18–20 and 23, so rely on the spoken explanation there."
+}

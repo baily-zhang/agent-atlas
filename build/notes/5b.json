@@ -1,0 +1,251 @@
+{
+ "code": "5b",
+ "tldr_zh": "深度研究 Agent 要靠多轮搜索、反思、再搜索，最后写出带引用的长答案；这节课从评测、建模训练、检索三个角度拆解它。核心结论：评这类答案不能只比对标准答案，要用评分细则并核查引用；训练上先模仿老师轨迹再做强化学习，开放式报告则需要会随训练进化的评分细则；检索器如果能看到 Agent 当前的推理，会找得更准。",
+ "tldr_en": "Deep research agents answer hard questions by searching, reflecting and searching again, then writing a long answer with citations. The lecture covers them through evaluation, modeling and retrieval. Key takeaways: such answers need rubrics and citation checks rather than answer matching; training goes from imitating teacher trajectories to RL, with evolving rubrics for open-ended reports; and a retriever that sees the agent's current reasoning finds better evidence.",
+ "why_zh": "这节课几乎是一份“怎么给开放式输出打分”的教程：加权评分细则、先审细则本身、逐条核对引用是否真的支撑结论。任何 Agent 评分器里没法跑测试的部分（比如“改动说明写得对不对”）都可以照这个思路来评。",
+ "why_en": "This lecture is close to a tutorial on scoring open-ended output: weighted rubrics, auditing the rubric itself, and checking whether each citation really supports its claim. The same approach works for any part of an agent grader that tests cannot check, such as whether a change summary is accurate.",
+ "sections": [
+  {
+   "title_zh": "什么是深度研究 Agent",
+   "title_en": "What a deep research agent is",
+   "pages": [
+    1,
+    12
+   ],
+   "points_zh": [
+    "简单问题（比如某位老师的办公室号码）一次 [[web-search|搜索]]就够，[[llm|语言模型]]读到那条证据就能回答；而“AI 能不能像专家一样综述文献”这种问题，没有哪一条结果能一锤定音。",
+    "[[deep-research|深度研究 Agent]] 的做法像一个认真的研究助理：先[[planning|规划]]要查什么，搜索，读到结果后反思“这些证据真的回答了我的问题吗”，不够就换关键词再搜。这是一个[[long-horizon|多步]]过程。",
+    "示例里，Agent 发现“[[benchmark|基准]]分数高”和“与人类专家直接比较”是两回事，于是最后给出一个有限定条件的结论，并附上[[citation|引用]]，而不是夸大成“已经和专家一样好”。",
+    "幻灯片引用了 [[openscholar|OpenScholar]] 和 [[dr-tulu|DR Tulu]] 两篇论文作为例子，本节课后面会反复用到它们。",
+    "课程分三块：怎么评（[[benchmark|基准]]、[[rubric|评分细则]]、引用）、怎么训练模型、怎么给 Agent 做[[retriever|检索]]。"
+   ],
+   "points_en": [
+    "A simple question, like a professor's office number, needs one [[web-search|search]], and the [[llm|language model]] answers from that one piece of evidence. A question like whether AI can synthesize literature as well as experts has no single result that settles it.",
+    "A [[deep-research|deep research agent]] works like a careful research assistant: it [[planning|plans]] what to look for, searches, reflects on whether the evidence actually answers the question, and searches again with new terms if not. It is a [[long-horizon|multi-step]] process.",
+    "In the example, the agent notices that a high [[benchmark|benchmark]] score is not the same as a direct comparison with human experts, so it ends with a qualified conclusion backed by [[citation|citations]] instead of overclaiming.",
+    "The slides use the [[openscholar|OpenScholar]] and [[dr-tulu|DR Tulu]] papers as running examples throughout the lecture.",
+    "The lecture has three parts: how to evaluate ([[benchmark|benchmarks]], [[rubric|rubrics]], citations), how to train the model, and how to do [[retriever|retrieval]] for the agent."
+   ]
+  },
+  {
+   "title_zh": "从普通问答到“难找”问题：BrowseComp",
+   "title_en": "From classic QA to hard-to-find questions: BrowseComp",
+   "pages": [
+    13,
+    30
+   ],
+   "points_zh": [
+    "传统问答 [[benchmark|基准]]有四个短板：一次[[web-search|搜索]]就能查到、只考常识领域、答案很短、看不出模型是否真的用了证据（[[grounding|有据可依]]）。后面每个新基准都在补其中一块。",
+    "[[browsecomp|BrowseComp]] 的出题方式是倒着来：先选一个已知答案，再把它的名字藏起来，用好几条事实线索拼成问题，并检查 [[llm|模型]]加几次普通[[web-search|搜索]]都很难直接答出。",
+    "幻灯片的结果里，普通模型几乎全军覆没，带[[deep-research|深度研究]]能力的系统明显更高（约 51.5%），也高于人类参照的匹配率。这说明“会多轮搜索”本身就是一种能力，单看[[success-rate|准确率]]就能看出差距。",
+    "[[tongyi-dr|通义 DeepResearch]] 的图显示：给的 [[context-window|上下文]]越长，准确率越高，因为 Agent 能保留更长的搜索历史。它的训练轨迹里有相当一部分包含十次以上 [[tool-call|工具调用]]。",
+    "BrowseComp-Plus 把网页换成一个固定的文档库（含故意放进去的“差一条线索”的干扰页），这样不同系统（包括[[retriever|检索器]]）可以在同样条件下公平比较，[[evaluation|评测]]结果不受网络变化影响。"
+   ],
+   "points_en": [
+    "Classic QA [[benchmark|benchmarks]] have four weaknesses: one [[web-search|search]] is enough, the domain is general, answers are short, and you cannot tell whether evidence was actually used ([[grounding|grounding]]). Each newer benchmark patches one of these.",
+    "[[browsecomp|BrowseComp]] builds questions backward: pick a known answer, hide its name behind several factual clues, and check that [[llm|models]] plus a few plain [[web-search|searches]] struggle to get it.",
+    "In the slide's results, plain models almost all fail, while a [[deep-research|deep research]] system scores far higher (about 51.5%), above the human reference match rate. Multi-step searching is a capability in itself, visible in plain [[success-rate|accuracy]].",
+    "A [[tongyi-dr|Tongyi DeepResearch]] chart shows accuracy rising as the [[context-window|context]] length grows, because the agent can keep a longer search history. A good share of its training trajectories contain more than ten [[tool-call|tool calls]].",
+    "BrowseComp-Plus swaps the live web for a fixed document collection, including planted near-miss pages, so systems (including [[retriever|retrievers]]) can be compared under identical conditions and [[evaluation|eval]] results do not drift with the web."
+   ]
+  },
+  {
+   "title_zh": "需要专业知识的搜索基准",
+   "title_en": "Search benchmarks that need domain expertise",
+   "pages": [
+    31,
+    34
+   ],
+   "points_zh": [
+    "FinSearchComp 由金融专家出题：从真实工作场景或财报数据出发，自己算出答案，再请其他专家独立复核，保证这个 [[benchmark|基准]]的标准答案可信，减少错题带来的[[evaluation|评测]]噪声。",
+    "同类基准还有医学（MedBrowseComp，要把临床试验、药物和监管信息串起来）和学术文献检索（ScholarSearch、AutoResearchBench），都要求 [[deep-research|深度研究 Agent]] 多步[[web-search|搜索]]。",
+    "这类题考的是“懂行的人才知道去哪查、怎么核对”，弥补了普通网页问题考不到专业知识的短板，也更接近真实的[[long-horizon|长程任务]]，对 [[benchmark|基准]]设计提出更高要求。",
+    "实践提示：通用 [[benchmark|基准]]分数高，不代表在某个具体领域（比如移动应用开发）也好用，所以要用自己的真实任务做[[evaluation|评测]]。"
+   ],
+   "points_en": [
+    "FinSearchComp has finance experts write questions from real work scenarios or financial tables, compute the answers themselves, and have other experts check them independently, so the [[benchmark|benchmark]]'s gold answers can be trusted and [[evaluation|eval]] noise from bad items stays low.",
+    "Similar benchmarks cover medicine (MedBrowseComp, linking trials, drugs and regulatory facts) and scholarly search (ScholarSearch, AutoResearchBench); all require a [[deep-research|deep research agent]] to [[web-search|search]] in many steps.",
+    "These test the kind of searching where you need to know the field to know where to look and how to cross-check, which general web questions miss, and they look more like real [[long-horizon|long-horizon tasks]], raising the bar for [[benchmark|benchmark]] design.",
+    "In practice: a high score on a general [[benchmark|benchmark]] does not mean the agent is good in a specific domain, such as mobile app development, which is why [[evaluation|evals]] on your own real tasks matter."
+   ]
+  },
+  {
+   "title_zh": "开放式答案怎么评：评分细则",
+   "title_en": "Grading open-ended answers with rubrics",
+   "pages": [
+    35,
+    46
+   ],
+   "points_zh": [
+    "研究型问题往往有好几种正确写法；反过来，一个和标准答案字面很像的回答，可能只改了一个词就把结论说反了（“未证实”变成“已证实”）。所以[[evaluation|评测]]要同时看准确、覆盖、限定条件和[[citation|证据支撑]]。",
+    "靠文字相似度打分不可靠：幻灯片显示，几种常见相似度指标挑出专家偏好答案的准确率只比抛硬币（50%）高一点，用它当[[benchmark|基准]]指标会排错名次，而 [[rubric|评分细则]]正是替代方案。",
+    "ScholarQABench 改用专家写的 [[rubric|评分细则]]：每一条是一个检查项并带权重，逐条判断答案是否满足，再按权重加权平均。例子里一个夸大结论的答案只拿到约 0.67 分，因为它漏了“按任务和领域限定”这条[[grounding|有据可依]]的要求。",
+    "用 [[llm-judge|LLM 评委]]按 [[rubric|细则]]逐条打分，和专家的一致率（约 79%）接近两位专家之间的一致率（约 80%），说明这种[[evaluation|评测]]可以规模化。",
+    "ResearchQA 用 [[llm|LM]] 从综述论文里自动生成 [[rubric|细则]]，但专家抽查发现，凭模型自身知识生成的那类条目里约 15% 空洞、错误或含糊（比如引用了不存在的论文，这本身就是[[hallucination|幻觉]]）。教训是：先审细则，再用细则审答案。",
+    "这正是 Agent 评分器可以借鉴的地方：把“改动范围对不对”“说明是否准确”拆成带权重的 [[rubric|检查项]]，交给 [[llm-judge|LLM 评委]]，并抽样人工核对它的判断，做一轮[[error-analysis|错误分析]]。"
+   ],
+   "points_en": [
+    "Research questions often have several valid phrasings, and an answer that looks almost identical to the reference can flip the conclusion by changing one word (unproven becomes proven). So [[evaluation|evaluation]] must cover accuracy, coverage, qualifications and [[citation|evidence support]].",
+    "Text-similarity scoring is unreliable: the slide shows common similarity metrics pick the expert-preferred answer only a little better than a coin flip (50%), so using them as a [[benchmark|benchmark]] metric misranks answers; [[rubric|rubrics]] are the alternative.",
+    "ScholarQABench uses expert-written [[rubric|rubrics]] instead: each item is a weighted check, the answer is judged item by item, and scores are combined as a weighted average. An overclaiming answer in the example scores about 0.67 because it misses the item about qualifying the claim by task and domain, a [[grounding|grounding]] requirement.",
+    "An [[llm-judge|LLM judge]] scoring against the [[rubric|rubric]] agrees with experts about 79% of the time, close to expert-expert agreement (about 80%), so this kind of [[evaluation|evaluation]] can scale.",
+    "ResearchQA has an [[llm|LM]] generate [[rubric|rubrics]] from survey papers, but an expert audit found that about 15% of the items generated from the model's own knowledge were vacuous, wrong or unclear (one failure is citing a paper that does not exist, a [[hallucination|hallucination]]). The lesson: audit the rubric before using it to grade answers.",
+    "This maps onto agent graders: break things like staying in scope or an accurate summary into weighted [[rubric|checks]], hand them to an [[llm-judge|LLM judge]], and spot-check its verdicts by hand as a round of [[error-analysis|error analysis]]."
+   ]
+  },
+  {
+   "title_zh": "核查引用：证据真的支撑结论吗",
+   "title_en": "Checking citations: does the evidence support the claim",
+   "pages": [
+    47,
+    50
+   ],
+   "points_zh": [
+    "DeepResearch Bench 的 FACT 方法分三步：从报告里抽出“结论 + [[citation|引用]]链接”，去读被引用的页面，再判断这个页面是否真的支撑这条结论。判断这一步可以交给 [[llm-judge|LLM 评委]]。",
+    "例子里同一篇论文被[[citation|引用]]了两次：一次支撑“做过和人类的比较”（成立），一次被拿来支撑“所有领域都和专家一样好”（不成立），引用准确率只有 50%，只有一条有效引用。这种[[evaluation|评测]]能抓出“看起来有出处”的错误。",
+    "引用存在不等于有据可依。这就是 [[grounding|grounding]] 和 [[hallucination|幻觉]]的区别要逐条验证的原因。",
+    "到这里四个短板都有了对应 [[benchmark|基准]]：难搜（[[browsecomp|BrowseComp]]）、专业（Med/Fin）、答案质量（[[rubric|细则]]）、证据支撑（引用核查）。"
+   ],
+   "points_en": [
+    "DeepResearch Bench's FACT method has three steps: extract each claim with its cited URL, read the cited page, and judge whether that page actually supports the claim. The judging step can be done by an [[llm-judge|LLM judge]], and the target is the [[citation|citation]] itself.",
+    "In the example, one paper is [[citation|cited]] twice: once for a comparison with humans (supported) and once for matching experts in every field (not supported), giving 50% citation accuracy and one effective citation. This kind of [[evaluation|evaluation]] catches errors that look sourced.",
+    "Having a citation is not the same as being grounded. That is why [[grounding|grounding]] versus [[hallucination|hallucination]] has to be checked claim by claim.",
+    "Now all four weaknesses have a matching [[benchmark|benchmark]]: hard search ([[browsecomp|BrowseComp]]), domain expertise (Med/Fin), answer quality ([[rubric|rubrics]]), and evidence support (citation checks)."
+   ]
+  },
+  {
+   "title_zh": "推理时的循环：想、搜、读、再想",
+   "title_en": "The inference loop: think, search, read, think again",
+   "pages": [
+    51,
+    57
+   ],
+   "points_zh": [
+    "深度研究 Agent 的运行就是标准的 [[agent-loop|Agent 循环]]：模型先写一段[[chain-of-thought|思考]]，再写一个搜索 [[tool-call|工具调用]]。",
+    "[[harness|Harness]] 执行[[web-search|搜索]]，把结果文本追加进[[context-window|上下文]]；模型读到新证据后继续思考，可能再搜几轮。",
+    "最后模型写出带 [[citation|引用]]编号的答案。幻灯片用颜色区分了模型自己写的文字和外部输入（用户问题、工具输出，即[[observation|观察]]）。",
+    "这个区分很重要：训练时通常只对模型写的部分计算 [[loss|损失]]，工具输出只是“读到的材料”，会被[[loss|遮罩]]掉，整条记录就是一条[[trajectory|轨迹]]。"
+   ],
+   "points_en": [
+    "A deep research agent runs a standard [[agent-loop|agent loop]]: the model writes some [[chain-of-thought|reasoning]], then a search [[tool-call|tool call]].",
+    "The [[harness|harness]] runs the [[web-search|search]] and appends the result text to the [[context-window|context]]; the model reads the new evidence, keeps reasoning, and may search several more times.",
+    "Finally it writes an answer with numbered [[citation|citations]]. The slides color-code text the model wrote versus outside input (the user's question and tool output, i.e. [[observation|observations]]).",
+    "That split matters: training usually computes [[loss|loss]] only on what the model wrote, while tool output is just material it read and gets masked out; the whole record is one [[trajectory|trajectory]]."
+   ]
+  },
+  {
+   "title_zh": "训练配方与造题：知识图谱和轨迹筛选",
+   "title_en": "Training recipe and data: knowledge graphs and filtered trajectories",
+   "pages": [
+    58,
+    70
+   ],
+   "points_zh": [
+    "训练分三步：中期训练（大规模学 Agent 行为）、[[sft|监督微调]]（模仿老师的成功示范）、[[rl|强化学习]]（从自己的 [[rollout|rollout]] 里拿反馈）。",
+    "题目从哪来？一种办法是用知识图谱：节点是人物、机构、奖项，箭头是关系。从中抽一小块相连的事实，把目标名字藏起来，就变成一道多线索的难题。这是一种[[synthetic-data|合成数据]]，出法和 [[browsecomp|BrowseComp]] 很像。",
+    "例子是用 CMU 的 [[newell-simon|Newell 和 Simon]] 的合著、图灵奖、诺贝尔奖等事实拼出一道题，答案已知，所以可以用[[verifier|验证器]]自动判对错。",
+    "SFT 数据靠老师模型跑出 [[trajectory|轨迹]]，再做[[rejection-sampling|筛选]]：只留答案对、格式合法、过程连贯的那些，这也是一种[[distillation|老师教学生]]。",
+    "评测编程 Agent 时也是一样：只有通过了构建和[[unit-test|测试]]的[[trajectory|轨迹]]，才值得当作“好示范”。"
+   ],
+   "points_en": [
+    "Training has three stages: mid-training (learn agent behavior at scale), [[sft|SFT]] (imitate a teacher's successful demonstrations), and [[rl|RL]] (learn from feedback on your own [[rollout|rollouts]]).",
+    "Where do questions come from? One way is a knowledge graph: nodes are people, institutions and awards, arrows are relations. Sample a small connected chunk of facts, hide the target's name, and you get a multi-clue hard question. This is [[synthetic-data|synthetic data]], built much like [[browsecomp|BrowseComp]].",
+    "The example builds a question from facts about CMU's [[newell-simon|Newell and Simon]] (a coauthored book, the Turing Award, a Nobel Prize). The answer is known, so a [[verifier|verifier]] can check correctness automatically.",
+    "SFT data comes from teacher [[trajectory|trajectories]] that are then [[rejection-sampling|filtered]]: keep only those with a correct answer, valid format and a coherent process, a form of [[distillation|teacher-to-student]] learning.",
+    "The same holds when evaluating coding agents: only [[trajectory|trajectories]] that build and pass [[unit-test|tests]] are worth treating as good demonstrations."
+   ]
+  },
+  {
+   "title_zh": "中期训练、RLVR、GRPO 与异步 rollout",
+   "title_en": "Mid-training, RLVR, GRPO and asynchronous rollouts",
+   "pages": [
+    71,
+    83
+   ],
+   "points_zh": [
+    "通义用“持续 [[pretraining|预训练]]”做中期训练：把 Agent [[trajectory|轨迹]]混进通用语料继续做下一个 [[token|Token]] 预测，得到一个更“懂 Agent”的底座。幻灯片显示，同样的 [[sft|SFT]] 数据，从这个底座出发在 BrowseComp 上明显更好。",
+    "[[rlvr|RLVR]]：对同一道题让 [[policy|策略]]跑好几条搜索轨迹，最终答案和标准答案完全一致记 1 分，否则 0 分，以此为 [[reward|奖励]]更新模型。",
+    "[[grpo|GRPO]] 的思路是组内比较：同一题的几次尝试里，高于组平均的提高概率，低于平均的降低概率；同时限制每次更新幅度，并用 [[kl|KL 惩罚]]防止离原模型太远。",
+    "深度研究的 [[rollout|rollout]] 长短不一，所以用异步方式：哪条先跑完就先打分，凑满一批再更新。细节留到 [[rl-systems|RL 系统]]那节课。",
+    "通义的训练曲线显示 [[reward|奖励]]稳步上升、熵保持平稳（[[exploration|探索]]没有塌缩），但幻灯片也注明报告没有单独拆分每个阶段的贡献。"
+   ],
+   "points_en": [
+    "Tongyi does mid-training as continual [[pretraining|pretraining]]: mix agent [[trajectory|trajectories]] into general data and keep doing next-[[token|token]] prediction to get a more agent-ready base. The slide shows the same [[sft|SFT]] data does clearly better on BrowseComp from this base.",
+    "[[rlvr|RLVR]]: the [[policy|policy]] runs several search trajectories per question; an exact match with the known answer scores 1, otherwise 0, and that [[reward|reward]] drives the update.",
+    "[[grpo|GRPO]] compares within a group: among attempts at the same question, those above the group average get more likely and those below get less likely, with each update clipped and a [[kl|KL penalty]] keeping the model near its reference.",
+    "Deep research [[rollout|rollouts]] vary a lot in length, so they run asynchronously: score each one as it finishes and update once a batch is full. Details come in the [[rl-systems|RL systems]] lecture.",
+    "Tongyi's curves show [[reward|reward]] rising steadily while entropy stays stable (no [[exploration|exploration]] collapse), though the slide notes the report does not isolate each stage's contribution."
+   ]
+  },
+  {
+   "title_zh": "开放式报告的奖励：会进化的评分细则",
+   "title_en": "Rewards for open-ended reports: evolving rubrics",
+   "pages": [
+    84,
+    98
+   ],
+   "points_zh": [
+    "短答案可以直接判对错，但一篇综述报告要看覆盖面、相关性、事实准确和[[citation|引用]]支撑，没有单一的标准答案，[[rlvr|RLVR]] 就不够用了。",
+    "[[dr-tulu|DR Tulu]] 的 [[rler|RLER]] 做法：对每篇生成的报告，用 [[llm-judge|评委模型]]按一组带权重的 [[rubric|评分细则]]打分作为 [[reward|奖励]]。",
+    "关键在于细则会“进化”：训练中根据 [[policy|策略]]新写出的报告和搜到的新证据不断修订 [[rubric|细则]]。论文摘要说这样能更好地核查事实，并给出更有区分度的反馈。",
+    "幻灯片显示：先做 [[sft|SFT]] 再做 [[rl|RL]] 效果最好，哪怕只用一小部分 SFT 数据也有帮助；用进化细则比只用初始 [[rubric|细则]]或随机奖励涨得更多。",
+    "成本和整体性能的具体对比图在讲义里只有标题，细节看视频；论文摘要声称 [[dr-tulu|DR Tulu]] 每次查询的[[cost|成本]]比部分大型商业系统低得多。"
+   ],
+   "points_en": [
+    "A short answer can be marked right or wrong, but a literature report needs coverage, relevance, factual accuracy and [[citation|citation]] support. With no single gold answer, [[rlvr|RLVR]] is not enough.",
+    "[[dr-tulu|DR Tulu]]'s [[rler|RLER]] uses a [[llm-judge|judge model]] to score each generated report against a set of weighted [[rubric|rubric]] items, and that score is the [[reward|reward]].",
+    "The key is that the rubrics evolve: during training the [[rubric|rubric]] items are revised using the [[policy|policy]]'s new reports and newly retrieved evidence. The paper's abstract says this enables better fact checking and more discriminative feedback.",
+    "The slides show [[sft|SFT]] before [[rl|RL]] works best, and even a small share of SFT data helps; evolving rubrics improve more than initial [[rubric|rubrics]] alone or random rewards.",
+    "The cost-versus-performance chart is only a title in the slide text, so see the video; the paper's abstract claims [[dr-tulu|DR Tulu]] has a far lower per-query [[cost|cost]] than some large commercial systems."
+   ]
+  },
+  {
+   "title_zh": "给深度研究做检索：AgentIR",
+   "title_en": "Retrieval for deep research: AgentIR",
+   "pages": [
+    99,
+    124
+   ],
+   "points_zh": [
+    "搜索工具分两类：本地 [[retriever|检索]]（关键词匹配如 BM25，或 [[embedding|向量嵌入]]）和黑盒接口（[[web-search|网页搜索]]、打开网页）。",
+    "向量检索的思路：把每篇文档和查询都变成一串数字（[[embedding|嵌入]]），算它们有多“近”，取最近的几篇。[[retriever|检索器]]通过对比学习训练：让相关文档更近、无关文档更远，这和 [[rag|RAG]] 用的是同一类组件。",
+    "问题在于：[[retriever|检索器]]通常只看到 Agent 最新写的那句查询，看不到它的[[chain-of-thought|推理]]，就像只给图书管理员一张写着关键词的纸条。",
+    "[[agentir|AgentIR]] 把 Agent 当前这一步的推理和查询一起交给[[retriever|检索器]]，并用[[synthetic-data|合成数据]]（DR-Synth）标出“这一步哪些文档真正有用”来训练它。",
+    "幻灯片的消融实验显示两者各自有帮助，合起来最好；而且只给“当前[[chain-of-thought|推理]]”比把全部历史文档都塞进去更有效，信息不是越多越好，这和[[context-management|上下文管理]]的道理一样。",
+    "总结：[[deep-research|深度研究]] = 多轮搜索 + 证据综合；评测要看答案质量和[[citation|引用]]，还要审 [[rubric|细则]]；训练先模仿再强化；检索要知道 Agent 真正想找什么。"
+   ],
+   "points_en": [
+    "Search tools come in two kinds: local [[retriever|retrieval]] (keyword matching like BM25, or [[embedding|embeddings]]) and black-box APIs ([[web-search|web search]], opening pages).",
+    "Embedding retrieval turns each document and query into a list of numbers (an [[embedding|embedding]]), measures how close they are, and returns the nearest few. The [[retriever|retriever]] is trained contrastively: pull relevant documents closer and push irrelevant ones away, the same kind of component [[rag|RAG]] uses.",
+    "The catch: the [[retriever|retriever]] usually sees only the agent's latest query, not its [[chain-of-thought|reasoning]], like handing a librarian a slip with a few keywords.",
+    "[[agentir|AgentIR]] gives the [[retriever|retriever]] the agent's current reasoning together with the query, and trains it on [[synthetic-data|synthetic data]] (DR-Synth) that labels which documents actually help at that step.",
+    "The ablation shows each piece helps and both together work best; giving only the current [[chain-of-thought|reasoning]] beats stuffing in the full history of documents, so more information is not always better, the same lesson as [[context-management|context management]].",
+    "Summary: [[deep-research|deep research]] is many searches plus evidence synthesis; evaluate answer quality and [[citation|citations]], and audit the [[rubric|rubrics]]; train by imitation then RL; and make retrieval aware of what the agent actually needs."
+   ]
+  }
+ ],
+ "key_terms": [
+  "deep-research",
+  "rubric",
+  "citation",
+  "browsecomp",
+  "llm-judge",
+  "rler",
+  "dr-tulu",
+  "agentir",
+  "rlvr",
+  "grpo"
+ ],
+ "check_zh": [
+  "为什么不能用“和标准答案有多像”来给研究型长答案打分？评分细则是怎么解决这个问题的，它自己又可能出什么错？",
+  "一份报告每句话都带了引用，为什么还可能“没有依据”？FACT 是怎么查出来的？",
+  "DR Tulu 为什么不能直接用“答案对不对”当奖励？会进化的评分细则比固定细则好在哪？"
+ ],
+ "check_en": [
+  "Why can't you grade a long research answer by how similar it is to a reference? How do rubrics fix that, and how can rubrics themselves go wrong?",
+  "A report cites a source for every sentence. Why might it still be ungrounded, and how does FACT catch that?",
+  "Why can't DR Tulu just use answer correctness as its reward? What do evolving rubrics add over fixed ones?"
+ ],
+ "watch_zh": "最值得暂停的是评测部分（约第 35–50 页）：相似度指标为什么失灵、加权细则怎么算分、引用核查的例子，这些可以直接用在 Agent 评分器上。第 61–70 页的知识图谱造题和第 101–104 页的向量检索公式可以快进，记住思路即可。",
+ "watch_en": "Pause on the evaluation part (around pages 35–50): why similarity metrics fail, how weighted rubric scores are computed, and the citation-checking example. These apply directly to agent graders. You can skim the knowledge-graph question building (pages 61–70) and the embedding formulas (pages 101–104); the idea is enough."
+}

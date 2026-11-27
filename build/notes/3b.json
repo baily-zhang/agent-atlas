@@ -1,0 +1,229 @@
+{
+ "code": "3b",
+ "tldr_zh": "这节课从“模型怎么学会写代码”一路讲到“Agent 怎么在真实仓库里修 bug、做前端、维护软件”。核心流程是“定位、修改、验证”的循环：先找到出问题的代码，改掉它，再跑测试确认修好了也没弄坏别的。课程还讲了怎么评测代码、怎么批量造出可运行的训练任务，以及让模型预测代码运行结果这个新方向。",
+ "tldr_en": "This lecture runs from how models learn to write code up to how agents fix bugs, build frontends and maintain software in real repositories. The core pattern is a localize, edit, verify loop: find the faulty code, change it, then run tests to confirm the fix and catch regressions. It also covers how to evaluate code, how to mass-produce runnable training tasks, and the newer idea of models that predict what code will do when run.",
+ "why_zh": "编程 Agent 每天做的正是这节课的主题；第 47 页“原本失败的测试变通过、原本通过的测试保持通过”两条，几乎可以原样搬进任何编程任务的自动评分器。第 41–43 页的编辑格式对比也提醒：harness 的一个小设计就可能让成功率差好几倍。",
+ "why_en": "What coding agents do every day is exactly this lecture's subject, and the two checks on page 47 (failing tests should now pass, passing tests should stay passing) can go almost directly into any automatic grader for coding tasks. The edit-format comparison on pages 41–43 shows one small harness design choice can change success rates several-fold.",
+ "sections": [
+  {
+   "title_zh": "会写代码的模型是怎么训练出来的",
+   "title_en": "How code-writing models are trained",
+   "pages": [
+    1,
+    18
+   ],
+   "points_zh": [
+    "[[coding-agent|编程 Agent]]的能力分三级：写一段代码、改一个多文件的仓库、参与整个软件开发流程。底层都是同样三样东西：[[prompt|提示词]]、工具和 [[llm|大语言模型]]。",
+    "训练分三段：[[pretraining|预训练]]在混有大量代码的语料上学语言；中段训练加大代码比例、拉长[[context-window|上下文]]；最后用 [[rl|强化学习]]按“代码能不能跑通”给[[reward|奖励]]。",
+    "代码数据要特别处理：去重（fork、抄来的库）、记录许可证、按仓库切分训练和测试集，防止[[contamination|评测数据泄漏]]。[[token|分词]]时还得保留空格和换行，因为在 Python 里缩进就是语法。",
+    "幻灯片的配比表显示：全用代码训练时数学和常识题分数很低，掺进文本和数学后这两项大幅回升，而代码能力几乎没掉。这说明[[pretraining|训练数据]]的配比要靠实验来定。",
+    "“填空”训练很有用：把代码中间挖掉一段，让模型同时看前后文来补。幻灯片的数据显示，利用后文生成比只从左往右写，通过[[unit-test|测试]]的比例高出一截，而且不会损害普通续写能力。",
+    "代码还能从别的信号里学：提交前后的 [[patch|diff]]、报错加修复、[[unit-test|测试]]结果、执行时每一行的变量状态。"
+   ],
+   "points_en": [
+    "[[coding-agent|Coding agents]] come in three levels: write a snippet, modify a multi-file repository, take part in the whole development lifecycle. All three rest on the same ingredients: a [[prompt|prompt]], tools and an [[llm|LLM]].",
+    "Training has three stages: [[pretraining|pretraining]] on corpora rich in code, a mid-training stage that raises the code share and stretches the [[context-window|context]], and [[rl|RL]] that pays a [[reward|reward]] when code actually runs correctly.",
+    "Code data needs special care: drop duplicate forks and vendored copies, record licenses, and keep each repository entirely in train or entirely in test to avoid [[contamination|benchmark leakage]]. [[token|Tokenization]] must also keep spaces and newlines, since in Python indentation is syntax.",
+    "The mixture table on the slides shows that a pure-code diet gives weak math and general-knowledge scores; blending in text and math brings those back sharply while coding barely drops. The [[pretraining|data mix]] has to be chosen by experiment.",
+    "Infilling training helps: cut a span out of the middle and have the model fill it using both the code before and after. The slide data show that using the right-hand side gets clearly more completions past the [[unit-test|tests]] than plain left-to-right writing, without hurting ordinary completion.",
+    "Code also offers other learning signals: commit [[patch|diffs]], broken code paired with its error message, [[unit-test|test]] outcomes, and execution traces of which lines ran with what values."
+   ]
+  },
+  {
+   "title_zh": "怎么判断生成的代码对不对",
+   "title_en": "Judging whether generated code is correct",
+   "pages": [
+    19,
+    30
+   ],
+   "points_zh": [
+    "最直观的[[evaluation|评测]]是和标准答案比文字，但这很不可靠：差一个等号就可能在边界值上出错，而写法完全不同的代码却可能完全等价。",
+    "比结构或比[[embedding|向量]]相似度（如 CodeBERTScore）好一些，但仍然没有真正去“跑”。（第 21 页只有标题，具体内容看视频。）",
+    "最可靠的是直接执行：在[[sandbox|沙箱]]里限时限内存地运行，用[[unit-test|单元测试]]对比输出。缺点是测试数量有限，可能漏掉错误，而且测试本身、依赖和运行环境都得可信。",
+    "[[humaneval|HumanEval]] 测单个函数，CodeContests 测完整的竞赛程序，都是常用的[[benchmark|基准]]。[[pass-at-k|pass@k]] 指采样 k 个程序时，起码有一个全部通过的概率。",
+    "“让代码更快”“更好维护”这类非功能需求更难评：要计时、做静态检查，或和参考修改比相似度。",
+    "测试结果可以直接当[[reward|奖励]]：采样多个解答、跑测试、让通过的更可能被生成，这就是 [[rlvr|可验证奖励的强化学习]]。第 30 页是一张 RL 后准确率的图，对比了不同的回答长度上限，讲义只有图例，结论要看视频。"
+   ],
+   "points_en": [
+    "The obvious [[evaluation|evaluation]], comparing text against a reference solution, is unreliable: one changed comparison sign can break an edge case, while code written very differently can be fully equivalent.",
+    "Comparing structure or learned [[embedding|embeddings]] (such as CodeBERTScore) is better, but still never actually runs the code. (Page 21 is title only; see the video.)",
+    "The most reliable check is execution: run the code in a [[sandbox|sandbox]] with time and memory limits and compare outputs against [[unit-test|unit tests]]. The catch is that a handful of tests can miss bugs, and the tests, dependencies and runtime all have to be trustworthy.",
+    "[[humaneval|HumanEval]] covers single functions and CodeContests covers full competitive-programming solutions; both are standard [[benchmark|benchmarks]]. [[pass-at-k|pass@k]] is the chance that, drawing k programs, you get one or more that clear every test.",
+    "Non-functional requests such as make it faster or more maintainable are harder to grade: you need timing, static analysis, or similarity to a reference edit.",
+    "Test results can serve directly as a [[reward|reward]]: sample several solutions, run the tests, and make the passing ones more likely. That is [[rlvr|RL with verifiable rewards]]. Page 30 is a chart of accuracy after RL that compares response-length caps; the slide text gives only the legend, so watch the video for the result."
+   ]
+  },
+  {
+   "title_zh": "Agent 式编程：定位、修改、验证",
+   "title_en": "Agentic coding: localize, edit, verify",
+   "pages": [
+    31,
+    37
+   ],
+   "points_zh": [
+    "单步编程是“给题目、写答案”；[[agentic|Agent 式]]编程则是拿到一个 issue 和现有仓库，反复搜索、修改、跑测试，最后交出一个 [[patch|补丁]]和能证明它有效的证据。",
+    "课上的例子：配置里把重试次数设成 0，程序却用了默认值 3。原因是代码用“值为假就用默认”的写法，而 0 恰好被当成假。",
+    "定位阶段先用搜索命令找到相关代码，再运行已有的那个失败[[unit-test|测试]]，亲眼看到问题复现。重点是修代码里的条件，而不是去改测试。",
+    "修改后要验证两件事：新问题修好了，原来正常的情况（没填、填了别的数）也没被弄坏。验证失败就回头修正假设，这就是一个 [[agent-loop|Agent 循环]]，过程记录就是一条[[trajectory|轨迹]]。",
+    "第 37 页提到另一种做法：用固定的[[workflow|工作流]]代替自由循环。讲义只有标题，细节看视频。"
+   ],
+   "points_en": [
+    "Single-step coding is prompt in, answer out. [[agentic|Agentic]] coding starts from an issue and an existing repository, loops through search, edit and test, and ends with a [[patch|patch]] plus evidence that it works.",
+    "The class example: a config sets retries to 0, yet the program uses the default of 3. The code falls back to the default whenever the value is falsy, and 0 counts as falsy.",
+    "Localizing means searching for the relevant code, then running the existing failing [[unit-test|test]] to watch the bug happen. The point is to repair the condition in the code, not to edit the test.",
+    "After the edit, verify two things: the new case is fixed, and the old cases (missing value, other numbers) still work. If verification fails, revise the hypothesis and go around again. That is an [[agent-loop|agent loop]], and its record is a [[trajectory|trajectory]].",
+    "Page 37 raises an alternative: replace the free loop with a fixed [[workflow|workflow]]. The slide has only a title, so see the video."
+   ]
+  },
+  {
+   "title_zh": "编程工具集与编辑格式",
+   "title_en": "Coding toolsets and edit formats",
+   "pages": [
+    38,
+    45
+   ],
+   "points_zh": [
+    "最简的做法是只给一个 shell：读文件、搜索、编辑、跑测试全靠[[cli|命令行]]。[[mini-swe-agent|mini-SWE-agent]] 就是这样，[[harness|harness]] 把输出、退出码和超时信息交回模型作为[[observation|观察]]。",
+    "改文件有几种格式：整文件重写（简单但重复大量没变的代码）；“搜索并替换”（紧凑，但要求原文唯一匹配）；标准 diff；以及 Codex 那种按文件操作描述的[[patch|补丁]]格式。[[openhands|OpenHands]]、Aider、OpenCode 等工具各有偏好。",
+    "格式选择影响很大：在 Aider 的一个重构测试里，同一个模型用简化 diff 的[[success-rate|成功率]]是用搜索替换的三倍左右（61% 对 20%）。这是纯 [[harness|harness]] 层面的差别。",
+    "找代码时，从症状出发搜索往往会命中一堆无关地方，需要顺着数值流向追：值在哪里第一次读入、在哪里被改掉。",
+    "[[dependency-graph|依赖图]]可以帮忙：把函数调用和[[unit-test|测试]]关系画成网，取出问题附近的一小块，再用执行来确认。"
+   ],
+   "points_en": [
+    "The simplest design gives the agent just a shell: reading, searching, editing and running tests all go through [[cli|shell commands]]. [[mini-swe-agent|mini-SWE-agent]] works this way, with the [[harness|harness]] returning output, exit status and timeouts as the [[observation|observation]].",
+    "There are several edit formats: rewrite the whole file (simple, but repeats unchanged code), search-and-replace (compact, but the old text must match in exactly one place), a standard diff, or a Codex-style [[patch|patch]] that describes file operations. [[openhands|OpenHands]], Aider, OpenCode and others each favour different ones.",
+    "The choice matters a lot: on one Aider refactoring benchmark, the same model's [[success-rate|success rate]] was roughly three times higher with a simplified diff than with search-and-replace (61% versus 20%). That gap comes purely from the [[harness|harness]].",
+    "Searching from the symptom often hits many unrelated places, so you follow the value instead: where it first enters, and where it gets changed.",
+    "A [[dependency-graph|dependency graph]] helps: map which functions call which and which [[unit-test|tests]] cover them, pull out the neighbourhood around the bug, then confirm by running it."
+   ]
+  },
+  {
+   "title_zh": "编程 Agent 的评测与训练",
+   "title_en": "Evaluating and training coding agents",
+   "pages": [
+    46,
+    54
+   ],
+   "points_zh": [
+    "修 issue 的[[evaluation|评测]]看两组测试：原本失败、修复后应通过的测试（证明修好了），以及原本通过、修复后仍应通过的测试（证明没弄坏）。[[swe-bench|SWE-bench]] 就是这么判的。",
+    "要训练，先得有能跑的任务：代码和依赖、issue 描述、能在修复前失败修复后通过的测试。SWE-Gym 这样的[[env-gym|训练环境]]强调先验证环境能跑，再去收集[[trajectory|轨迹]]。",
+    "多步修复的 [[rl|RL]] 只在最后给一个“修好没”的[[reward|奖励]]，所以很难判断是前面哪一步错了，这就是[[credit-assignment|功劳分配]]问题。第 50 页还对比了训练规模和推理时用学到的[[verifier|验证器]]挑答案（[[test-time-compute|测试时计算]]），讲义只有标题。",
+    "SWE-smith 的思路是批量造[[synthetic-data|合成任务]]：在能通过测试的代码里故意注入 bug，保留那些让测试新失败的改动，就得到一个修复任务。第 51 页只有步骤标题。",
+    "不同语言的构建和测试命令不同（pytest、npm test、cargo test），Agent 应先读项目配置再决定怎么跑测试。",
+    "多 harness 训练：同一套模型权重在 [[openhands|OpenHands]]、OpenCode、Codex 等多个 [[harness|harness]] 里跑任务、拿奖励，避免模型只适应一种工具环境。"
+   ],
+   "points_en": [
+    "Issue-resolution [[evaluation|evaluation]] uses two test groups: tests that failed before and should pass after (the fix works), and tests that passed before and should still pass (nothing broke). [[swe-bench|SWE-bench]] scores this way.",
+    "Training needs runnable tasks: code and dependencies, an issue description, and tests that fail before the fix and pass after. [[env-gym|Training environments]] like SWE-Gym stress confirming the environment runs before gathering [[trajectory|trajectories]].",
+    "[[rl|RL]] for multi-step repair gives only one final [[reward|reward]], repaired or not, so it is hard to tell which earlier step went wrong. That is the [[credit-assignment|credit assignment]] problem. Page 50 also contrasts training scale with picking answers at inference using a learned [[verifier|verifier]] ([[test-time-compute|test-time compute]]); the slide has only titles.",
+    "SWE-smith mass-produces [[synthetic-data|synthetic tasks]]: inject bugs into code that passes its tests, and keep the mutations that make a test newly fail. Each one becomes a repair task. Page 51 lists only the step names.",
+    "Build and test commands differ across languages (pytest, npm test, cargo test), so the agent should read the project configuration before deciding how to run tests.",
+    "Multi-harness training: one set of model weights runs tasks and collects rewards inside several [[harness|harnesses]] such as [[openhands|OpenHands]], OpenCode and Codex, so the model does not overfit to one tool setup."
+   ]
+  },
+  {
+   "title_zh": "前端开发：在浏览器里验证",
+   "title_en": "Frontend development: verifying in the browser",
+   "pages": [
+    55,
+    59
+   ],
+   "points_zh": [
+    "前端也是“定位、修改、验证”，但验证要在浏览器里做：模拟输入、点击、检查保存结果，再看渲染出的[[screenshot|截图]]有没有问题。",
+    "两种做法：让浏览器 Agent 每一步自己决定点哪里（灵活，下节课细讲[[computer-use|电脑操作]]）；或者让模型写一个 Playwright 脚本，按固定步骤操作并断言结果，可以反复跑，相当于一个[[unit-test|测试]]。",
+    "课上的例子：只含空格的名字也被保存了。改成先去掉首尾空格再判断长度后，空名字被拒绝，正常名字照常保存，错误提示也清晰可见。",
+    "SWE-bench Multimodal 的 issue 里带图片，但[[evaluation|评分]]仍然靠执行测试，不是比图片相似度。"
+   ],
+   "points_en": [
+    "Frontend work is still localize, edit, verify, but verification happens in a browser: type, click, check the saved state, then inspect the rendered [[screenshot|screenshot]].",
+    "Two approaches: a browser agent picks each next action itself (adaptive, covered next class under [[computer-use|computer use]]), or the model writes a Playwright script with fixed steps and assertions that can be rerun like a [[unit-test|test]].",
+    "Class example: a name made only of spaces was being saved. After trimming whitespace before checking length, blank names are rejected, valid ones still save, and the error message is readable.",
+    "SWE-bench Multimodal issues include images, but [[evaluation|grading]] still runs tests rather than comparing images."
+   ]
+  },
+  {
+   "title_zh": "更广的软件开发任务",
+   "title_en": "Broader software development tasks",
+   "pages": [
+    60,
+    72
+   ],
+   "points_zh": [
+    "写代码只是软件生命周期的一环，前后还有需求、[[code-review|代码评审]]、发布、[[monitoring|监控]]和维护。测试通过只是其中一步，能不能上线是另一回事。",
+    "幻灯片引用的调查显示，开发者真正写代码的时间只占工作日的 15% 左右，其余是会议、调试、评审、文档等。",
+    "任务种类很多：修 bug、从零实现一个库、写能区分好坏版本的[[unit-test|测试]]、修 [[ci|CI]] 构建失败、在持续演进的应用上完成一连串相关任务。它们的产出物、[[verifier|验证方式]]和时间跨度各不相同。",
+    "例子包括：按三个层级打分的代码定位任务；按人工写的浏览器测试计划检查的应用开发；对着参考实现补全或复刻整个库；以及因 Node 版本不匹配导致的 CI 失败修复。第 67、68 页（维护、测试生成）只有标题，看视频。",
+    "跨任务迁移：Hybrid-Gym 在多种任务上训练，同一个 32B 模型在修 bug、写测试、建库三类[[benchmark|基准]]上都比基础模型明显更好。第 71 页的 SWE-Playground 只有标题。"
+   ],
+   "points_en": [
+    "Writing code is one step in a lifecycle that also includes requirements, [[code-review|code review]], release, [[monitoring|monitoring]] and maintenance. Green tests are one milestone; deciding to ship is a separate call.",
+    "A survey cited on the slides puts actual coding at about 15% of a developer's workday; the rest is meetings, debugging, review, documentation and so on.",
+    "Task types vary widely: fix a bug, implement a library from scratch, write [[unit-test|tests]] that tell buggy and fixed versions apart, repair a broken [[ci|CI]] build, or complete a chain of dependent changes on an evolving app. Each has a different artifact, [[verifier|verifier]] and time horizon.",
+    "Examples include localization scored at three levels, app building checked against human-written browser test plans, implementing or recreating whole libraries against a reference, and fixing a CI failure caused by a Node version mismatch. Pages 67 and 68 (maintenance, test generation) are title only; see the video.",
+    "Transfer across tasks: Hybrid-Gym trains on mixed tasks, and the same 32B model clearly beats its base on repair, test-generation and library-building [[benchmark|benchmarks]]. SWE-Playground on page 71 is title only."
+   ]
+  },
+  {
+   "title_zh": "能预测代码行为的模型",
+   "title_en": "Models that predict code behavior",
+   "pages": [
+    73,
+    79
+   ],
+   "points_zh": [
+    "Agent 有两个角色：[[policy|策略]]决定下一步做什么，[[world-model|世界模型]]预测这一步会产生什么[[observation|结果]]，比如不跑测试先猜测试会不会过。",
+    "预测可能出错。课上的例子：模型把列表的“别名”当成了副本，算错了长度。",
+    "如果模型错误地预测“正确补丁会失败、错误补丁会通过”，Agent 就会做出错误选择。所以要真实运行来检验它的判断，并同时比较[[success-rate|成功率]]和总[[cost|成本]]（延迟、[[token|Token]]、工具调用次数）。",
+    "开放问题：预测能否真正带来更好的决策和更低的成本？换到新程序、新依赖时还准不准？什么时候该放弃预测、改为真实执行？第 77、78 页只有标题，看视频。"
+   ],
+   "points_en": [
+    "An agent plays two roles: the [[policy|policy]] chooses the next action, and a [[world-model|world model]] predicts the [[observation|result]] that action will produce, for example guessing whether a test will pass without running it.",
+    "Predictions can be wrong. The class example: the model treated a list alias as a copy and got the length wrong.",
+    "If the model wrongly predicts that the correct patch fails and the wrong one passes, the agent picks badly. So check its judgment by actually running candidates, and compare both [[success-rate|success rate]] and total [[cost|cost]] (latency, [[token|tokens]], tool calls).",
+    "Open questions: does prediction really lead to better decisions and lower cost? Does it hold up on unseen programs and dependencies? When should the agent stop predicting and just execute? Pages 77 and 78 are title only; see the video."
+   ]
+  },
+  {
+   "title_zh": "总结：设计一个编程 Agent",
+   "title_en": "Summary: designing a coding agent",
+   "pages": [
+    80,
+    82
+   ],
+   "points_zh": [
+    "模型层：[[pretraining|预训练]]、中段训练，再用执行结果做 [[rl|RL]]。",
+    "Agent 层：搭配合适的工具走完定位、修改、验证；训练层：可运行的[[env-gym|任务环境]]、修复[[reward|奖励]]、多样的 [[harness|harness]]。",
+    "应用层：前端要在浏览器里验证，软件开发还包括建库、维护、写测试、修 [[ci|CI]]；研究前沿是预测代码行为的[[world-model|模型]]。下节课讲 GUI Agent。"
+   ],
+   "points_en": [
+    "Model layer: [[pretraining|pretraining]], mid-training, then [[rl|RL]] driven by execution results.",
+    "Agent layer: pair the agent with suitable tools for finding, fixing and checking. Training layer: runnable [[env-gym|task environments]], repair [[reward|rewards]] and a variety of [[harness|harnesses]].",
+    "Applications: frontend work needs browser checks, and software development also covers libraries, maintenance, tests and [[ci|CI]]. The research frontier is [[world-model|models]] that predict code behaviour. Next class: GUI agents."
+   ]
+  }
+ ],
+ "key_terms": [
+  "coding-agent",
+  "unit-test",
+  "patch",
+  "swe-bench",
+  "harness",
+  "pass-at-k",
+  "rlvr",
+  "env-gym",
+  "world-model",
+  "credit-assignment"
+ ],
+ "check_zh": [
+  "为什么“和标准答案比文字”不是评测代码的好办法？执行测试又有什么局限？",
+  "用重试次数为 0 的例子，讲清“定位、修改、验证”每一步在做什么，以及验证为什么要检查两类测试。",
+  "如果要给一批真实编程任务设计评分器，SWE-bench 的两组测试和 SWE-smith 注入 bug 的思路分别能怎么借用？"
+ ],
+ "check_en": [
+  "Why is comparing text against a reference solution a poor way to evaluate code? What are the limits of running tests instead?",
+  "Using the retries-equals-zero example, explain what happens in each of localize, edit and verify, and why verification checks two groups of tests.",
+  "If you were designing a grader for a set of real coding tasks, how could you borrow SWE-bench's two test groups and SWE-smith's bug-injection idea?"
+ ],
+ "watch_zh": "最值得暂停的是第 32–36 页的定位、修改、验证完整演示，以及第 41–43 页编辑格式对成功率的影响。第 7–13 页训练数据细节和第 73–79 页的前沿研究可以视兴趣快进。",
+ "watch_en": "Pause on pages 32–36 for the full localize, edit, verify walkthrough and on pages 41–43 for how edit format changes success rates. Skim the training-data details on pages 7–13 and the research frontier on pages 73–79 depending on interest."
+}

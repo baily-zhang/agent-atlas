@@ -1,0 +1,20 @@
+Agent Atlas — third-party notices
+
+This project is an unofficial study companion. It is not affiliated with, endorsed by,
+or sponsored by Carnegie Mellon University or the 11-768 instructors.
+
+Course materials (slides, lecture recordings, course website text) are copyright of
+their authors. No licence for reuse was found, so this project does not redistribute
+them. It links to them at https://www.cmu-agents.com and https://www.youtube.com.
+Slide text was read locally only to count term frequency and to ground our own
+paraphrased notes; it is not included in this repository or its build output.
+
+Paper titles, abstracts and author names come from the arXiv API. arXiv makes
+descriptive metadata available under CC0 1.0
+(https://info.arxiv.org/help/api/tou.html).
+
+3d-force-graph (MIT) by Vasco Asturiano is loaded from jsDelivr at runtime.
+Fonts (Bricolage Grotesque, IBM Plex Sans, JetBrains Mono, Noto Sans SC) are loaded
+from Google Fonts under the SIL Open Font License.
+
+If you are a rights holder and want something changed, open an issue.

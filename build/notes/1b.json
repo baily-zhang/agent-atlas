@@ -1,0 +1,229 @@
+{
+ "code": "1b",
+ "tldr_zh": "这节课把“工具调用”拆成一层层的系统：工具能给模型补上查资料、算数、动手改环境的能力；技术上，工具说明被写进提示词，模型吐出一段特定格式的文字，harness 负责解析、校验、执行，再按调用 ID 把结果送回去。约束解码和 JSON Schema 只能保证格式对，不保证内容对；REST API 和 MCP 是两种把能力暴露给 Agent 的方式；评测要同时看选对工具、参数、顺序、最终结果，以及速度、成本和线上故障率。",
+ "tldr_en": "This lecture treats tool use as a layered system. Tools give a model fresh information, exact computation and the ability to change its environment; mechanically, tool descriptions go into the prompt, the model emits specially formatted text, and the harness parses, validates, executes and returns results matched by call ID. Constrained decoding and JSON Schema guarantee form but not correctness, REST APIs and MCP are two ways to expose capabilities, and evaluation must cover tool choice, arguments, ordering, end results, and also speed, cost and operational failure rates.",
+ "why_zh": "编程 Agent 每一次读文件、跑命令、调 MCP 都走的是这套流程。评分器如果只看“任务最后成没成”，会漏掉选错工具、参数填错、白白多调几次这类问题；这节课最后的分层评测表可以直接拿来设计工具使用的评测指标。",
+ "why_en": "Every file read, shell command and MCP call a coding agent makes goes through this pipeline. A grader that only checks whether the task finished misses wrong tool choices, bad arguments and wasted calls; the layered evaluation table at the end of this lecture maps directly onto tool-use metrics.",
+ "sections": [
+  {
+   "title_zh": "工具是什么、为什么要用",
+   "title_en": "What a tool is and why use one",
+   "pages": [
+    2,
+    6
+   ],
+   "points_zh": [
+    "[[tool-use|工具]]就是一个接口，让模型能请外部程序帮忙干活：搜索、计算器、浏览器、Python、各种 [[api|API]]。关键分工：模型只“提议”，要不要执行、怎么执行由外部软件说了算。",
+    "工具带来两类好处：一是“扩展”，拿到模型参数里没有的信息或动作（比如今天的新闻、你账户里的数据）；二是“委托”，把外部程序做得更准更快的事交出去（比如精确计算，避免 [[hallucination|幻觉]]出一个错数字）。",
+    "幻灯片按需求举例：要新鲜信息就搜索，要精确计算就用代码，要私有数据就调授权的账户接口，要改变外部世界就用浏览器或 API。最后一类会真正改动 [[environment|环境]]。",
+    "原则：只有当好处大于延迟、[[cost|成本]]、失败率和风险时才调用工具。每多一次调用，都要多等一轮、多花一点钱。",
+    "第 6 页是工具示例图，讲义里没有文字，看视频即可。"
+   ],
+   "points_en": [
+    "A [[tool-use|tool]] is an interface that lets a model ask an outside program to do work: search, a calculator, a browser, Python, or any [[api|API]]. The key split: the model can only suggest a call; outside software chooses whether to carry it out and in what way.",
+    "Tools help in two ways. They extend the model, giving it information or actions its parameters lack (today's news, your account data). They also let it delegate work that programs do more reliably, like exact arithmetic, instead of [[hallucination|hallucinating]] a wrong number.",
+    "The slide maps needs to tools: search for fresh facts, code for exact computation, an authorized account API for private data, and a browser or API to change the outside world. That last kind actually alters the [[environment|environment]].",
+    "Rule of thumb: call a tool only when the benefit beats the added latency, [[cost|cost]], failure rate and risk. Every extra call means another round trip and more spend.",
+    "Page 6 is an image of example tools with no text in the slides; check the video."
+   ]
+  },
+  {
+   "title_zh": "从需求出发设计工具：以 ChatGPT 为例",
+   "title_en": "Designing tools from needs: a ChatGPT-style example",
+   "pages": [
+    7,
+    12
+   ],
+   "points_zh": [
+    "设计思路是倒着来：先列出希望助手能做的事，再给每一类交互配一个窄而明确的接口，也就是一份 [[tool-schema|工具定义]]。",
+    "连“回答完毕”都被做成一个 finish 动作。它不调用外部程序，而是 [[harness|harness]] 的控制信号，用来结束 [[agent-loop|Agent 循环]]。",
+    "其余例子各对应一种能力：网页搜索取信息，代码执行（在隔离环境里跑）做计算，图像生成产出图片。每次都是模型发出 [[tool-call|工具调用]]，拿到工具结果，再组织成回答。",
+    "自定义函数可以把某个应用的专属能力包成一次带类型的调用，比如“按清单建购物车”。接口越窄，模型越不容易用错，harness 也越容易检查。",
+    "启示：给 Agent 加 skill 或 MCP 工具时，一个工具只做一件事、参数含义写清楚，通常比一个“万能”工具更可靠。"
+   ],
+   "points_en": [
+    "The design works backwards: list what you want the assistant to do, then give each kind of interaction a narrow, explicit interface, which is a [[tool-schema|tool definition]].",
+    "Even “I'm done answering” becomes a finish action. It calls no external program; it is a [[harness|harness]] control signal that ends the [[agent-loop|agent loop]].",
+    "The other examples each map to one capability: web search for information, code execution in an isolated environment for computation, image generation for pictures. Each time the model emits a [[tool-call|tool call]], gets a result, and writes the answer.",
+    "Custom functions wrap an app-specific capability in one typed call, such as building a grocery cart from a list. The narrower the interface, the harder it is for the model to misuse and the easier for the harness to check.",
+    "Takeaway: when adding a skill or MCP tool, one tool doing one job with clearly described arguments is usually more reliable than a do-everything tool."
+   ]
+  },
+  {
+   "title_zh": "用代码当工具：表达力强，但更难管",
+   "title_en": "Code as a tool: powerful but harder to control",
+   "pages": [
+    13,
+    17
+   ],
+   "points_zh": [
+    "[[code-as-action|用代码当动作]]的想法是：与其一次调一个工具，不如让模型写一段程序，用循环、变量和库把多步操作合在一个动作里完成。第 13–15 页主要是图，细节看视频。",
+    "CodeAct 的结果页显示：在展示的 8 个模型里，用代码当动作的成功率全部最高；在全部 17 个模型里这个比例是 12/17，而且通常用的轮数更少。",
+    "代价有两面。一是[[action|动作空间]]太宽，很难像检查一个窄函数的参数那样精确校验一段代码。二是影响更大：代码能碰文件、网络和进程。",
+    "所以要配套 [[sandbox|沙箱]]、资源限制、[[permission|权限]]控制和审计日志。这正是 Claude Code 这类 [[coding-agent|编程 Agent]] 跑 shell 命令前要问你、或者在受限环境里运行的原因。"
+   ],
+   "points_en": [
+    "The idea behind [[code-as-action|code as action]]: instead of one tool per step, let the model write a program that uses loops, variables and libraries to do several operations in one action. Pages 13–15 are mostly figures; see the video.",
+    "On the CodeAct results slide, writing code won on success for every one of the 8 models shown; across all 17 models it won 12 times, usually while also needing fewer turns.",
+    "There are two costs. The [[action|action space]] is broad, so a code block cannot be validated as precisely as a narrow function's arguments. And the impact is higher, since code can touch files, the network and processes.",
+    "So it needs a [[sandbox|sandbox]], resource limits, [[permission|permissions]] and audit logs. That is why a [[coding-agent|coding agent]] like Claude Code asks before running shell commands or runs them in a restricted environment."
+   ]
+  },
+  {
+   "title_zh": "工具调用的底层：说明进去，调用出来",
+   "title_en": "Under the hood: definitions in, calls out",
+   "pages": [
+    18,
+    25
+   ],
+   "points_zh": [
+    "对模型来说，调工具只是另一种续写：本来会接着写一句话，现在改为写出一段带特殊标记的调用文字。模型负责“请求”，[[harness|harness]] 负责“执行”。",
+    "API 里的 system、user 等角色，会被 [[chat-template|对话模板]]拼成一条带特殊分隔符的长文本。[[tool-schema|工具定义]]（参数格式用 [[json-schema|JSON Schema]] 写）也随请求发出，由模板放进模型的输入里。",
+    "同一份工具定义，不同模型的输出格式各不相同：Qwen 用函数和参数标签，Mistral 用控制 [[token|Token]] 加调用 ID，DeepSeek 有自己的标记块。所以 harness 必须为每个模型配对应的解析器。",
+    "以 [[openhands|OpenHands]] 为例：启动时按名字登记每个工具；每次模型发出调用，就解析出名字和参数、查表、校验参数、执行，再把结果作为 [[observation|观察]]事件返回。",
+    "每次调用都有一个唯一 ID，工具结果靠这个 ID 对回原来的调用。同时发出好几个调用时，就靠它把结果一一对上。"
+   ],
+   "points_en": [
+    "To the model, calling a tool is just another continuation: instead of finishing a sentence, it writes call text wrapped in special markers. The model requests; the [[harness|harness]] executes.",
+    "API roles like system and user are flattened by the [[chat-template|chat template]] into one long text with special separators. [[tool-schema|Tool definitions]], with argument formats in [[json-schema|JSON Schema]], are sent with the request and placed into the model input by the template.",
+    "The same definition comes out differently per model: Qwen uses function and parameter tags, Mistral a control [[token|token]] plus a call ID, DeepSeek its own markup block. So the harness needs a matching parser for each model.",
+    "In [[openhands|OpenHands]], tools are registered by name at startup. For each call the model emits, the harness parses the name and arguments, looks up the tool, validates the arguments, runs it, and returns the result as an [[observation|observation]] event.",
+    "Each call gets a unique ID, and the tool result is matched back to its call by that ID. When several calls go out at once, the ID is what pairs each result with the right call."
+   ]
+  },
+  {
+   "title_zh": "约束解码：保证格式对，不保证内容对",
+   "title_en": "Constrained decoding: right form, not right content",
+   "pages": [
+    26,
+    35
+   ],
+   "points_zh": [
+    "模型偶尔会写出坏格式，比如 JSON 少一个右括号，harness 就解析不了这次 [[tool-call|工具调用]]。约束解码的办法是：生成时就把不合规的 [[token|Token]] 屏蔽掉，让模型根本写不出错误格式。",
+    "约束可以分四层：语法（是合法 JSON）、结构（字段齐全）、类型（城市是字符串）、取值（温度单位只能是 C 或 F）。[[json-schema|JSON Schema]] 就是用来写这些规则的标准词汇。",
+    "重点：约束只保证“形式正确”。它不能保证内容是真的、工具选对了、有没有[[permission|权限]]，更不能保证任务成功。",
+    "实现上，规则会编译成一个“下推自动机”：可以想成一个带记事本的检查员，记事本像一叠盘子，记着现在嵌套到第几层括号。难点是一个 Token 可能横跨好几个语法片段，所以检查要在字节层面做。",
+    "为了不拖慢生成，系统会预先缓存大部分 Token 的判断结果，只现场检查少数依赖上下文的 Token，并让 CPU 检查和 GPU 推理并行。第 34–35 页的速度对比是图，数字看视频。"
+   ],
+   "points_en": [
+    "Models sometimes emit broken formats, like JSON missing a closing brace, and then the harness cannot parse the [[tool-call|tool call]]. Constrained decoding blocks invalid [[token|tokens]] during generation so the model cannot produce a bad format at all.",
+    "Constraints come in four layers: syntax (valid JSON), shape (all required fields present), types (the city must be text) and values (units must be C or F). [[json-schema|JSON Schema]] is the standard vocabulary for writing these rules.",
+    "The key point: constraints guarantee form only. They do not make the content true, the tool choice right, the call [[permission|permitted]], or the task successful.",
+    "Under the hood the rules compile into a pushdown automaton: picture an inspector with a notepad kept like a stack of plates, tracking how deeply nested the brackets are. The catch is that one token can span several grammar pieces, so checking happens at the byte level.",
+    "To keep generation fast, the system caches decisions for most tokens ahead of time, checks only the few context-dependent ones live, and overlaps CPU checking with GPU inference. The speed comparison on pages 34–35 is a figure; see the video for numbers."
+   ]
+  },
+  {
+   "title_zh": "直接调 REST API",
+   "title_en": "Calling REST APIs directly",
+   "pages": [
+    36,
+    40
+   ],
+   "points_zh": [
+    "一个 Python 库里的函数，只能在同一个程序里调用。要让别的机器远程调用，还需要地址、协议、数据格式和身份验证。",
+    "REST [[api|API]] 就是把函数挂到一个网址上，通过 HTTP 请求来调，例如用一个查询地址加参数，并在请求头里带上 API key。幻灯片用 FastAPI 演示了这一步。",
+    "这类服务会自动生成一份 OpenAPI 说明：外层描述有哪些网址、怎么调用，里面嵌的 [[json-schema|JSON Schema]] 描述每个参数的格式。这份说明对 Agent 来说就像一本操作手册。",
+    "[[coding-agent|编程 Agent]] 常常直接用 curl 这类 [[cli|命令行工具]]调 REST API：读说明、拼命令、发请求，简单直接。",
+    "风险在于：Agent 的 shell 拿到了 API [[oauth|凭证]]，也就可能读到或滥用这个密钥。这正是[[least-privilege|最小权限]]原则要解决的问题。"
+   ],
+   "points_en": [
+    "A function in a Python library can only be called inside the same program. For another machine to call it, you also need an address, a protocol, a data format and authentication.",
+    "A REST [[api|API]] hangs the function on a URL and calls it over HTTP, for example a query address with parameters and an API key in the request header. The slide shows this with FastAPI.",
+    "Such services generate an OpenAPI description automatically: the outer layer lists the URLs and how to call them, and embedded [[json-schema|JSON Schema]] describes each parameter. For an agent this works like an instruction manual.",
+    "[[coding-agent|Coding agents]] often call REST APIs directly with [[cli|shell tools]] like curl: read the description, build the command, send the request. Simple and direct.",
+    "The risk: the agent's shell now holds the API [[oauth|credential]], so it could read or misuse that secret. This is exactly what [[least-privilege|least privilege]] is meant to address."
+   ]
+  },
+  {
+   "title_zh": "MCP：另一种接入方式，以及凭证隔离",
+   "title_en": "MCP: another interface, with separated credentials",
+   "pages": [
+    41,
+    46
+   ],
+   "points_zh": [
+    "[[mcp|MCP]] 让一个 AI 应用（host）通过多个客户端连接多个服务器，服务器可以在本地（如文件系统）也可以在远程（如 Sentry）。它是给 Agent 用的另一种接口，不是调 REST API 的必需品。",
+    "现成的库可以把一份 OpenAPI 说明直接转成 MCP 工具：每个网址自动变成一个 Agent 能发现、能调用的工具。",
+    "关键设计是凭证分离：MCP 服务器自己用一把钥匙去调上游 API，Agent 用另一把钥匙访问 MCP 服务器。模型两把钥匙都看不到，这叫凭证中转。",
+    "幻灯片提醒：静态 token 只适合教学和开发，正式部署应该验证 JWT 或使用 [[oauth|OAuth]]。",
+    "两者对比：都用名字、描述和 JSON Schema 描述输入；OpenAPI 描述的是一个网络 API，靠读文档来发现能力；MCP 则规定 AI host 如何在运行时列出并调用能力，还支持资源、提示词等扩展。"
+   ],
+   "points_en": [
+    "[[mcp|MCP]] lets one AI application (the host) connect through several clients to several servers, local ones like a filesystem or remote ones like Sentry. It is one more way to hand capabilities to an [[agent|agent]]; you do not need it to call a REST API.",
+    "Existing libraries can turn an OpenAPI description straight into MCP tools, so each route becomes a [[tool-schema|tool]] the agent can discover and call.",
+    "The key design is separate credentials: the MCP server uses one key for the upstream API, and the agent uses a different key to reach the MCP server. The model sees neither secret; this is credential brokering.",
+    "The slide warns that static tokens are for teaching and development only; production should verify JWTs or use [[oauth|OAuth]].",
+    "Compared side by side, both use names, descriptions and JSON Schema for inputs. OpenAPI describes a web API that you discover by reading its document; MCP standardizes how an AI host lists and calls capabilities at runtime, and also covers resources, prompts and extensions."
+   ]
+  },
+  {
+   "title_zh": "编排多次调用：能并行就并行",
+   "title_en": "Orchestrating several calls: parallelize when you can",
+   "pages": [
+    47,
+    51
+   ],
+   "points_zh": [
+    "串行调用很慢：幻灯片的例子里，每次“模型生成 + 等工具”都要来回一轮，查天气、日历、航班三件事串起来大约 6.4 秒。",
+    "如果几次调用互不依赖，模型可以一次发出多个 [[tool-call|工具调用]]，一起等结果，同一个例子降到约 2.8 秒（两次生成加上最慢的那个工具）。",
+    "前提是没有[[dependency-graph|依赖]]：查天气和看日历可以同时做；但“先查客户 ID，再用 ID 拿订单，再退款”必须按顺序，后一步要用前一步的结果。",
+    "并发执行时结果可能乱序返回，所以要保留每次调用的 ID，把结果对回去；也要处理其中某个调用报错的情况（[[retry|重试与出错恢复]]）。"
+   ],
+   "points_en": [
+    "Serial calls are slow: in the slide's example, each model-generate-then-wait-for-tool step is a full round trip, and checking weather, calendar and flights one after another takes about 6.4 seconds.",
+    "If the calls do not depend on each other, the model can emit several [[tool-call|tool calls]] at once and wait for them together, cutting the same example to about 2.8 seconds (two generations plus the slowest tool).",
+    "This only works without [[dependency-graph|dependencies]]: weather and calendar can run together, but “find the customer ID, use it to fetch orders, then refund” must run in order because each step needs the previous result.",
+    "With concurrent execution, results can come back out of order, so keep each call's ID to match them up, and handle the case where one call errors ([[retry|retries and error recovery]])."
+   ]
+  },
+  {
+   "title_zh": "评测工具使用：看整条链路（附总结）",
+   "title_en": "Evaluating tool use across the whole stack, plus wrap-up",
+   "pages": [
+    52,
+    60
+   ],
+   "points_zh": [
+    "伯克利函数调用排行榜（BFCL）是常用的[[benchmark|基准]]之一（同类见 [[tau-bench|工具调用基准]]），覆盖单轮、多轮、带搜索和记忆的 Agent 场景，还测幻觉和对格式变化的稳健性。",
+    "[[evaluation|评测]]可以分四层：选对工具了吗（看漏调、多调）；参数对吗（看字段和取值）；顺序对吗（看依赖有没有搞错）；目标达成了吗（看端到端[[success-rate|成功率]]）。前两层不用真跑工具，后两层通常要。",
+    "最危险的失败在最后一层：答案看起来合理，其实是错的。只看前几层会高估 Agent。",
+    "质量还有运营维度：效率（延迟、调用次数、Token、[[cost|成本]]）、可靠性（超时、重试、部分失败）和[[safety|安全]]（权限、副作用）。一个正确但太慢太贵的 Agent 也没法用。",
+    "故障来源分三类：模型（选错、参数错、无视结果）、harness（解析、鉴权、校验、ID 对不上）、服务方（超时、限流、执行出错）。第 57 页是各服务商工具调用出错率的图，数字看视频。",
+    "串起来看：模型自始至终只是在写文字，是 [[harness|harness]] 把文字变成真实效果；格式、接口、编排、[[evaluation|评测]]每一层都可能单独出问题，所以要一层层测。下节课转向[[context-management|上下文管理]]。"
+   ],
+   "points_en": [
+    "The Berkeley Function-Calling Leaderboard (BFCL) is a common [[benchmark|benchmark]] (see also [[tau-bench|tool benchmarks]]). It covers single-turn, multi-turn and agentic settings with search and memory, and also measures hallucination and robustness to format changes.",
+    "[[evaluation|Evaluation]] has four levels: right tool (missing or extra calls), right arguments (fields and values), right order (dependencies), and goal reached (end-to-end [[success-rate|success rate]]). The first two need no real execution; the last two usually do.",
+    "The most dangerous failures sit at the last level: a plausible-looking but wrong answer. Checking only the early levels overrates an agent.",
+    "Quality also has operational dimensions: efficiency (latency, number of calls, tokens, [[cost|cost]]), reliability (timeouts, retries, partial failures) and [[safety|safety]] (permissions, side effects). A correct agent that is too slow or expensive is still unusable.",
+    "Failures come from three places: the model (wrong tool, bad arguments, ignoring results), the harness (parsing, auth, validation, ID mismatch) and the provider (timeouts, rate limits, execution errors). Page 57 charts tool-call error rates by provider; see the video for the numbers.",
+    "Taken together: the model only ever writes text, the [[harness|harness]] turns that text into real effects, and each layer (format, interface, orchestration, [[evaluation|evaluation]]) can break on its own, so test them one by one. The next lecture turns to [[context-management|context management]]."
+   ]
+  }
+ ],
+ "key_terms": [
+  "tool-use",
+  "tool-call",
+  "tool-schema",
+  "json-schema",
+  "harness",
+  "mcp",
+  "code-as-action",
+  "api",
+  "chat-template",
+  "evaluation"
+ ],
+ "check_zh": [
+  "模型输出了一段工具调用文字，从这里到工具结果回到对话里，harness 依次做了哪几步？为什么需要调用 ID？",
+  "约束解码能保证什么、不能保证什么？举一个格式完全正确但任务仍然失败的例子。",
+  "如果给一个编程 Agent 的评分器加上“工具使用”这一层，你会记录哪四级指标？哪些不需要真的跑代码就能测？"
+ ],
+ "check_en": [
+  "From the moment the model emits tool-call text to the result coming back into the conversation, what steps does the harness take? Why is a call ID needed?",
+  "What does constrained decoding guarantee and what does it not? Give an example where the format is perfect but the task still fails.",
+  "If you added a tool-use layer to a coding agent's grader, which four levels of metrics would you record? Which can be measured without running any code?"
+ ],
+ "watch_zh": "最值得暂停的是第 19–25 页（工具说明怎么变成文本、不同模型的调用格式、OpenHands 的分发流程）和第 44–46 页的凭证隔离设计。第 31–35 页下推自动机和缓存加速的实现细节可以快进，记住“只保证格式”这个结论就够了。",
+ "watch_en": "Pause on pages 19–25 (how tool definitions become text, per-model call formats, OpenHands dispatch) and on the credential separation design in pages 44–46. You can skim the pushdown-automaton and caching details on pages 31–35; the takeaway that constraints only guarantee form is enough."
+}

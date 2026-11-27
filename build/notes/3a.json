@@ -1,0 +1,239 @@
+{
+ "code": "3a",
+ "tldr_zh": "这节课讲 Agent 怎么决定做什么：计划是对未来行动的明确表示，可以被人或环境检查和修改。先拆解再解题能帮模型处理复杂问题，但一旦行动会改变真实世界，计划就必须面对可行性、新信息和不可撤回的步骤。课程用四个理由来判断要不要加规划结构：模块化、反馈、长程、控制，并以多智能体电脑操作（MACU）为例收尾，同时提醒固定角色的多智能体系统并不总是更好。",
+ "tldr_en": "This lecture is about how agents decide what to do. A plan writes down what the agent intends to do next, so that people or feedback from the environment can check it and change it. Decomposing before solving helps on complex problems, but once actions change the real world, plans must handle feasibility, new information and irreversible steps. The lecture organizes the reasons to add planning structure into four: modularity, feedback, long horizons and control, and closes with multi-agent computer use (MACU) while warning that fixed-role multi-agent setups are not automatically better.",
+ "why_zh": "编程 Agent 里的 Plan Mode、待办清单、子 Agent，都是这节课讨论的“规划结构”。评测时可以把“先计划再执行”“子 Agent 并行”“哪些步骤要人批准”当成变量，并用课末的四条检查清单判断哪类任务值得加这些结构。",
+ "why_en": "Plan Mode, to-do lists and sub-agents in coding agents are all the planning structures this lecture discusses. When evaluating agents you can treat plan-then-execute, parallel sub-agents and human-approval steps as variables, and use the closing four-question checklist to decide which tasks deserve that structure.",
+ "sections": [
+  {
+   "title_zh": "反应式 Agent 在长任务上会怎么出错",
+   "title_en": "How a reactive agent fails on a long task",
+   "pages": [
+    2,
+    4
+   ],
+   "points_zh": [
+    "例子：为实验室采购一台 GPU 工作站，要比较几家供应商、对照内部 wiki 的机房要求，再提交采购单。一个只会“看一步走一步”的 [[agent|Agent]] 把四家搜索塞进同一个上下文，中途还经历了一次[[compaction|上下文压缩]]，最后在没有好选项的情况下硬选一家就提交了。",
+    "这个任务其实有结构：几家搜索可以并行，兼容性检查依赖搜索结果，有些信息后来才出现，而提交采购单是[[backtrack|不可撤回]]的一步。更麻烦的是，四家都不合适时，计划本身要改：加第五家。",
+    "今天的四个问题：规划什么时候有用、什么时候有害？计划怎么表示？什么时候定计划、什么能改变它？人应该在什么时候介入？",
+    "Cursor、[[claude-code|Claude Code、Codex]] 都推出了 Plan Mode：先只读调查、问澄清问题、写一份持久的计划、由人审核，再执行（可能用[[sub-agent|子 Agent]]并行）。这份计划本质上就是一个[[todo-list|计划文件]]。它为什么有效还不确定：可能是多花了算力、上下文更好、有了外部产物、做了拆解，或者只是因为人批准了。"
+   ],
+   "points_en": [
+    "Example: buy a GPU workstation for a lab by comparing vendors, checking the machine-room rules on an internal wiki, and filing a purchase requisition. An [[agent|agent]] that just reacts step by step crams four vendor searches into one context, goes through a [[compaction|compaction]] midway, and finally picks a poor option and submits anyway.",
+    "The task actually has structure: the searches could run in parallel, the compatibility check depends on them, some information arrives later, and submitting the requisition cannot be [[backtrack|undone]]. Worse, when every one of the four vendors falls short, the plan itself has to grow a fifth search.",
+    "The lecture's four questions: when planning helps or backfires, what form a plan takes, when to fix a plan and what is allowed to change it, and at what point a person should step in.",
+    "Cursor, [[claude-code|Claude Code and Codex]] all added a Plan Mode: read-only investigation, clarifying questions, a written plan file (a kind of [[todo-list|plan file]]), human review, then execution (possibly with parallel [[sub-agent|sub-agents]]). Why it helps is unclear: the extra compute, a cleaner context, having a written artifact, breaking the work down, or simply that a person signed off."
+   ]
+  },
+  {
+   "title_zh": "什么是计划",
+   "title_en": "What a plan is",
+   "pages": [
+    5,
+    6
+   ],
+   "points_zh": [
+    "工作定义：计划是对“接下来打算怎么做”的明确表示，包括要尝试的动作或子目标，以及它们之间的顺序和[[dependency-graph|依赖]]。",
+    "计划只针对这一个任务；[[skills|技能]]则是跨任务可复用的做法。所以计划可以比技能具体得多。",
+    "计划是提议，不是保证：用户、另一个模型、或者与[[environment|环境]]的交互都可以检查并修改它。",
+    "这个话题会贯穿全课：本节讲提示出来的计划和 harness 结构；后面的编程 Agent 课讲固定流程（Agentless）；交互课讲[[multi-agent|多智能体]]和[[clarification|澄清提问]]、人工批准；搜索课讲在计划和预测的未来中做[[search|搜索]]。"
+   ],
+   "points_en": [
+    "Working definition: a plan spells out what the agent means to do next, as actions or subgoals, along with which comes first and what [[dependency-graph|depends]] on what.",
+    "A plan is for this one task, whereas a [[skills|skill]] is reusable guidance across tasks. So a plan can be much more specific than a skill.",
+    "A plan is a suggestion that may turn out wrong: the user, a second model, or what happens in the [[environment|environment]] can all look it over and change it.",
+    "The topic runs through the course: this lecture covers prompted plans and harness structure; the coding-agents lecture covers a fixed workflow (Agentless); the interaction lectures cover [[multi-agent|multi-agent]] roles, [[clarification|clarification]] and human approval; the search lectures cover [[search|search]] over plans and predicted futures."
+   ]
+  },
+  {
+   "title_zh": "先拆解再动手",
+   "title_en": "Decomposing before acting",
+   "pages": [
+    7,
+    10
+   ],
+   "points_zh": [
+    "[[chain-of-thought|思维链]]本身就是一种计划：给模型额外的算力和一张能回头看的草稿纸。“先理解问题、定计划、再一步步执行”这类提示就是把它显式化。但计划和答案在同一次生成里出来，没有任何东西单独检查这份计划。",
+    "把规划和解题分开：第一阶段只写子问题，第二阶段按顺序回答并把答案往下传。模型直接答复杂问题常常不行，但答子问题好得多，因为每个子问题需要的上下文更少；问题越长，提升越明显。这就是[[task-decomposition|任务拆解]]。",
+    "拆解还带来模块化：一个拆解器生成子任务，再把每个子任务路由给专门的处理器（比如简单问答、定位查询）。每个处理器可以单独用示例或训练来改进。",
+    "这种“程序化控制”的思路后面还会出现在 RAO、[[rlm|递归语言模型]]和 MACU 里。"
+   ],
+   "points_en": [
+    "[[chain-of-thought|Chain of thought]] is already a plan: it gives the model extra compute and a scratchpad to refer back to, and prompts like “understand the problem, devise a plan, then carry it out” make that explicit. But plan and answer come out in one generation, and nothing inspects the plan separately.",
+    "Separating planning from solving: stage one only lists subquestions; stage two solves them one by one, feeding each answer into the next. Models often fail on the full complex question but do much better on subquestions, which need less context, and the gain grows with problem length. This is [[task-decomposition|task decomposition]].",
+    "Decomposition also enables modularity: a decomposer creates subtasks and routes each to a dedicated handler (simple QA, positional lookup and so on). Each handler can be improved separately with examples or training.",
+    "This programmatic control idea returns later with RAO, [[rlm|recursive language models]] and MACU."
+   ]
+  },
+  {
+   "title_zh": "会改变世界的计划",
+   "title_en": "Plans that act on the world",
+   "pages": [
+    11,
+    16
+   ],
+   "points_zh": [
+    "推理步骤只改变文字，写错了再写就能补救，过程全可见。真实[[action|动作]]不同：它改变 Agent 下一步面对的状态，可能带来新信息，可能失败，还可能无法撤回（提交、发送）。所以行动中的计划必须考虑可行性、后果、信息和恢复。",
+    "经典规划（STRIPS）把状态写成一组事实，每个动作有前提条件和效果；规划就是[[search|搜索]]一串合法动作到达目标。积木世界是经典例子。",
+    "对 LLM Agent 来说，难点变了：写出一份看起来合理的计划很容易，难的是知道自己对世界的理解（[[world-model|世界模型]]）对不对。所以现在的设计少做深度搜索，多做检查：观察、[[verifier|验证]]和出错恢复。",
+    "计划的表示方式：形式化计划可检查但不够通用，自然语言计划通用但难检查，程序介于两者之间。约 2023 年的一批工作让代码模型写调用感知和控制 API 的程序（[[code-as-action|用代码当动作]]），程序能跑能检查，但受限于 API 能做什么。",
+    "什么时候在执行中重新规划？开发者写死流程（固定检查几家）最快、最便宜、最可预测；先规划后执行由模型决定查谁，然后照做；自适应 Agent 则根据执行反馈加查新的一家。只有当反馈的价值大于额外成本和复杂度时才值得重新规划，这和 [[workflow|工作流 vs. 智能体]]的取舍一致。"
+   ],
+   "points_en": [
+    "A reasoning step only changes text, can be fixed by writing more, and is fully visible. A real [[action|action]] is different: it alters the situation the agent faces afterwards, may uncover new facts, may not work, and may be impossible to take back (submit, send). So a plan that acts must cope with whether each step is possible, what it causes, what it reveals, and how to recover.",
+    "Classical planning (STRIPS) writes a state as a set of facts, and each action has preconditions and effects; planning is a [[search|search]] for a valid action sequence that reaches the goal. Blocks world is the classic example.",
+    "For LLM agents the hard part has shifted: writing a plausible plan is easy, knowing whether your picture of the world (your [[world-model|world model]]) is right is hard. So designs now do less deep search and more checking: observation, [[verifier|verification]] and error recovery.",
+    "Plan representations: formal plans are checkable but narrow, language plans are general but hard to check, and programs sit in between. Around 2023, work had code models write programs that call perception and control APIs ([[code-as-action|code as action]]); the programs run and can be inspected but are limited by what the APIs allow.",
+    "When to replan during execution? A developer-written workflow (check a fixed vendor list) is fastest, cheapest and most predictable; plan-then-execute lets the model choose vendors, then commits; an adaptive agent adds a new vendor based on execution feedback. Replanning pays off only when what you learn mid-run justifies the added cost and complexity, the same trade-off as [[workflow|workflow vs. agent]]."
+   ]
+  },
+  {
+   "title_zh": "加规划结构的四个理由：模块化",
+   "title_en": "Four reasons for planning structure: modularity",
+   "pages": [
+    17,
+    22
+   ],
+   "points_zh": [
+    "四个理由：模块化（拆开并专门化）、反馈（需要时重新规划）、长程（限制上下文）、控制（分开权限）。在采购例子里分别对应：几家分开搜、都不合适就改计划、需求和进度要贯穿全程、提交前要人批准。",
+    "规划器和执行器分开：幻灯片的例子里，一个大模型看得懂画面但给不出精确像素坐标，于是只用文字描述下一步；另一个单独训练的 7B 小模型负责把描述映射到屏幕坐标（这就是 [[grounding-gui|界面定位]]）。",
+    "训练规划器：让老师模型把成功的[[trajectory|轨迹]]切段并标注出计划，再用这些标注数据分别[[sft|微调]]规划器和执行器（有点像[[distillation|蒸馏]]）。",
+    "但要警惕固定角色的[[multi-agent|多智能体]]系统：编程领域按角色拆分的效果有限。角色在任务到来前就定死了，验证者没法自己定位错误；交接靠摘要报告，可能丢掉下一个 Agent 需要的上下文。",
+    "SayCan 借用了经典规划里“前提条件”的思想：为每个机器人技能学一个[[value-function|价值函数]]，预测它此刻能否完成，再把这个概率和 LLM 给出计划的概率相乘，给子任务重新打分。"
+   ],
+   "points_en": [
+    "The four reasons: modularity (split the work and specialize the parts), feedback (be able to change course), long horizon (keep each context small) and control (keep authority in separate hands). In the procurement example: search vendors separately, revise the plan when none fits, keep requirements and progress across the whole task, and have a person approve before submitting.",
+    "Separating planner from executor: in the slide's example, a large model understands the screen but cannot produce exact pixel coordinates, so it describes the next action in words, and a separately trained 7B model turns that description into a click location on screen (this is [[grounding-gui|GUI grounding]]).",
+    "Training the planner: a teacher model segments successful [[trajectory|trajectories]] and labels them with plans, and those annotations are used to [[sft|fine-tune]] a planner and an executor (a bit like [[distillation|distillation]]).",
+    "But beware of fixed-role [[multi-agent|multi-agent]] systems: splitting coding work into roles has not gone well. The roles are set before anyone sees the task, so a checker cannot trace where a fault came from, and passing work along through summaries can lose details the next agent needed.",
+    "SayCan borrows the precondition idea from classical planning: it learns a [[value-function|value function]] for each robot skill that predicts whether the skill can succeed right now, and multiplies that with the LLM's probability for the plan to rescore subtasks."
+   ]
+  },
+  {
+   "title_zh": "反馈：多想、多看，还是先校准",
+   "title_en": "Feedback: think more, look more, or calibrate first",
+   "pages": [
+    23,
+    27
+   ],
+   "points_zh": [
+    "根据环境反馈重新规划（第 23 页只有标题，看视频）。",
+    "思考 vs 行动：在算力相同的条件下比较三种做法：写更长的思维链、采样多个候选（[[best-of-n|Best-of-N]]）、或者和环境多交互。多交互能从环境拿到更多信息，比如在 Agent 宣布完成时提示它“停下来再想想”，类似 Reflexion 的思路。",
+    "过度思考：常见模式有分析瘫痪、一连串莽撞动作、过早放弃。思考越多，在各类模型上解决问题的比例反而越低。这提醒我们[[test-time-compute|推理时算力]]不是越多越好。",
+    "思考 vs 去看：Calibrate-then-Act 的例子里，文件的分隔符、引号、要跳过的表头有 12 种组合，只有全对才能解析，线索只有文件名。这时与其空想，不如先跑个测试去看。",
+    "Calibrate-then-Act 的做法是在提示里给出各种格式的估计概率；模型读到后会说“最可能是分号，但不完全确定，先跑个测试确认”。即先校准自己有多确定，再决定是直接做还是先查。"
+   ],
+   "points_en": [
+    "Replanning on feedback from the [[environment|environment]] (page 23 has only a title; see the video).",
+    "Thinking versus acting: with compute held equal, compare longer chains of thought, sampling several candidates ([[best-of-n|best-of-N]]), and interacting more with the environment. More interaction gets more information from the environment, for example prompting the agent to pause and rethink when it declares completion, similar in spirit to Reflexion.",
+    "Overthinking: common patterns are analysis paralysis, chains of rash actions, and giving up too early. More overthinking predicts lower issue resolution across model types, a reminder that [[test-time-compute|test-time compute]] is not always better.",
+    "Thinking versus looking: in the Calibrate-then-Act example, a file's delimiter, quote character and header rows give 12 combinations, it only parses if all are right, and the filename is the only clue. Running a quick test beats guessing.",
+    "Calibrate-then-Act adds estimated format probabilities to the prompt; the model then says the delimiter is most likely a semicolon but it is not sure, so it will run a test first. In short, calibrate how confident you are, then decide whether to act or check."
+   ]
+  },
+  {
+   "title_zh": "长程：错误会自我延续",
+   "title_en": "Long horizons: errors feed on themselves",
+   "pages": [
+    28,
+    31
+   ],
+   "points_zh": [
+    "Vending-Bench 让 Agent 长时间经营一台自动售货机：定价、订货、补货，最长可达 2,000 条消息、约 2,500 万 Token、222 个模拟日，是典型的[[long-horizon|长程任务]]。",
+    "失败案例：Agent 在货物“今天到期”时就去补货，环境正确地回复“暂不可用”；它误以为“生意失败了”，从不等发货邮件或再查一次；之后把每日正常扣费当成诈骗，写出紧急投诉邮件。一个暂时的误判污染了之后所有决策。",
+    "这不只是计划不好：后面的动作都以自己之前的错误为前提，这叫“自我条件化”。第 29–30 页的图显示，单步准确率提高能拉长可执行的步数，但自我条件化会让后面的步骤越来越不准；更大的模型能执行更长任务，但自我条件化也更严重。具体曲线看视频。",
+    "自适应、递归的拆解：把“派子任务”本身当成一个可训练的[[action|动作]]，Agent 可以启动一个自己的副本去做子任务，副本还能继续往下派（很可能就是阅读材料里的 RAO）。每个节点按自己任务的完成情况加上子节点的成功率打分；只在中等难度任务上训练，遇到难题会自动往更深处拆。这是 [[sub-agent|子 Agent]] 和 [[rl|强化学习]]的结合。"
+   ],
+   "points_en": [
+    "Vending-Bench has an agent run a vending machine business for a long time: pricing, ordering and restocking, for as long as 2,000 messages (roughly 25M tokens) over as many as 222 simulated days. A textbook [[long-horizon|long-horizon task]].",
+    "A failure case: the agent tries to restock on the day items are due, and the environment correctly says they are unavailable. It concludes the business has failed, never waits for the delivery email or checks again, then treats the normal daily fee as fraud and writes an emergency complaint. One temporary misreading poisons every later decision.",
+    "This is not just a bad plan: later actions build on the agent's own earlier mistakes, which is called self-conditioning. The figures on pages 29–30 show that better step accuracy extends how long an agent can execute, but self-conditioning makes later steps less accurate; larger models run longer tasks but self-condition more. See the video for the curves.",
+    "Adaptive, recursive decomposition: treat delegating a subtask as a trainable [[action|action]]. An agent may spin up a clone of itself for one piece of the work, and the clone may do the same (most likely the RAO reading). Every node earns credit for finishing its own piece and for how well the clones it spawned did; trained only on medium-difficulty tasks, it learns to split hard ones more deeply. This combines [[sub-agent|sub-agents]] with [[rl|RL]]."
+   ]
+  },
+  {
+   "title_zh": "控制：计划当作安全边界与人工审批",
+   "title_en": "Control: plans as security boundaries and human approval",
+   "pages": [
+    32,
+    34
+   ],
+   "points_zh": [
+    "计划可以是安全边界：[[react|ReAct]] 式 Agent 每看一个网页都可能被影响下一步动作，这就给了[[prompt-injection|提示词注入]]可乘之机。如果先写好一个程序化的计划，就可以只从网页里接收“值”，而不接收“新动作”。",
+    "人工编辑和审批：这一页只有 Cursor Plan Mode 的视频链接，具体演示看视频。核心意思是：人可以在执行前修改计划，并批准不可撤回的步骤。这就是 [[human-in-the-loop|人在回路中]]和[[permission|审批]]。",
+    "全局约束：有些约束横跨所有子任务。旅行规划里机票、酒店、餐饮、景点能干净地拆开，但预算、交通方式、饮食要求是全局的，拆开做时常常被违反。",
+    "启示：在 AGENTS.md 里写“改动范围”这类全局约束时，要考虑子 Agent 或拆开的步骤是否都能看到并遵守它。"
+   ],
+   "points_en": [
+    "A plan can be a security boundary: a [[react|ReAct]] agent lets every page it reads influence its next action, which opens a path for [[prompt-injection|prompt injection]]. A program written up front can take in data from pages while refusing to let them add new steps.",
+    "Human editing and approval: the slide is just a link to Cursor's Plan Mode video, so see the video for what it shows. The idea is that a person can revise a plan before execution and sign off on irreversible steps. This is [[human-in-the-loop|human in the loop]] and [[permission|approval]].",
+    "Global constraints: some limits apply across all the pieces at once. In travel planning, flights, hotels, food and attractions split cleanly, but budget, transport and diet are global and often get violated when the pieces are solved separately.",
+    "Takeaway: when AGENTS.md states a global constraint like change scope, check whether every sub-agent or split-out step can actually see and follow it."
+   ]
+  },
+  {
+   "title_zh": "综合案例：多智能体电脑操作（MACU）",
+   "title_en": "Putting it together: multi-agent computer use (MACU)",
+   "pages": [
+    35,
+    44
+   ],
+   "points_zh": [
+    "示例任务来自 Odysseys：在网上查找做 ACL（膝关节韧带）手术的外科医生，这类任务需要长时间的[[computer-use|电脑操作]]。",
+    "MACU 把上节提到的四个理由合在一起：一个管理者 Agent 负责[[planning|规划]]和协调，多个执行者 Agent 去操作电脑，属于[[sub-agent|主控-执行者]]式的[[multi-agent|多智能体系统]]。第 39 页是演示视频。",
+    "幻灯片标题给出的结论：多智能体在部分场景有帮助；管理者越强，协调越好；较弱的执行者被拉升得更多（在 [[osworld|OSWorld]] 的 36 个任务上做的消融）；在 Odysseys 简单子集的 45 个任务上考察了执行者并行度；系统还会在执行中修改任务图。",
+    "讲义文字里没有这些实验的具体数字，表格和曲线要看视频或原论文。"
+   ],
+   "points_en": [
+    "The example task comes from Odysseys: finding ACL (knee ligament) surgeons online, the kind of job that needs long stretches of [[computer-use|computer use]].",
+    "MACU puts the four reasons together: a manager agent handles [[planning|planning]] and coordination while several worker agents operate the computer, an [[sub-agent|orchestrator–worker]] style [[multi-agent|multi-agent system]]. Page 39 is a demo video.",
+    "What the slide titles state: multiple agents help in some settings; stronger managers coordinate better; weaker workers gain more (ablations on 36 [[osworld|OSWorld]] tasks); worker parallelism was studied on a 45-task easy subset of Odysseys; and the system revises its task graph during execution.",
+    "The slide text gives no numbers for these experiments, so check the video or the paper for the tables and curves."
+   ]
+  },
+  {
+   "title_zh": "收尾：加结构前的自查，以及没解决的问题",
+   "title_en": "Closing: a self-check before adding structure, and what is unsolved",
+   "pages": [
+    45,
+    48
+   ],
+   "points_zh": [
+    "课程最后给了一份自查思路，可以概括为四个方面：工作能不能干净地拆开、什么情况该触发改计划、怎么防止错误和上下文像滚雪球一样越积越多、不可撤回的步骤由谁拍板。",
+    "仍未解决的难题：用自然语言写的计划没有通用的[[verifier|验证器]]；Agent 也常常拿不准下一步该多想、多看、[[clarification|问人]]还是改计划。",
+    "另外两个难题：贯穿所有子任务的全局约束，拆开做和加长上下文都解决不好；模型越来越会推理之后，这些外部的 [[harness|harness]] 结构还要不要，目前没有结论。",
+    "实践提示：每加一层规划结构（Plan Mode、[[sub-agent|子 Agent]]、审批），都可以先在固定的任务集上跑一次有和没有的对照，而不是默认它更好。"
+   ],
+   "points_en": [
+    "The lecture closes with a self-check that boils down to four areas: whether the work splits cleanly, what should trigger a change of plan, how to keep mistakes and context from snowballing, and who has the final say over steps that cannot be undone.",
+    "Still unsolved: there is no general [[verifier|verifier]] for plans written in natural language, and agents still misjudge whether the next move should be more thinking, more looking around, a [[clarification|question to the user]], or a new plan.",
+    "Two more open problems: constraints that cut across every subtask are handled poorly by both splitting and longer context, and nobody yet knows whether stronger built-in reasoning will make these external [[harness|harness]] structures unnecessary.",
+    "In practice: each planning layer you add (Plan Mode, [[sub-agent|sub-agents]], approvals) can be tested with and without on a fixed task set, rather than assumed to help."
+   ]
+  }
+ ],
+ "key_terms": [
+  "planning",
+  "task-decomposition",
+  "sub-agent",
+  "multi-agent",
+  "long-horizon",
+  "dependency-graph",
+  "todo-list",
+  "human-in-the-loop",
+  "chain-of-thought",
+  "world-model"
+ ],
+ "check_zh": [
+  "计划和技能有什么区别？为什么说“计划是提议，不是保证”？",
+  "用规划的四个理由（模块化、反馈、长程、控制），分析一个真实的编程或研究任务：哪些理由成立，值得加 Plan Mode 或子 Agent 吗？",
+  "Vending-Bench 的失败说明了长程任务里的什么问题？如果要在评分器里检测这种“自我条件化”错误，你会看哪些信号？"
+ ],
+ "check_en": [
+  "How is a plan different from a skill? Why is a plan a proposal rather than a guarantee?",
+  "Use the four reasons for planning (modularity, feedback, long horizon, control) to analyze one real coding or research task. Which apply, and is Plan Mode or a sub-agent worth adding?",
+  "What does the Vending-Bench failure reveal about long-horizon tasks? If a grader tried to detect this self-conditioning error, what signals would you look for?"
+ ],
+ "watch_zh": "最值得暂停的是第 2–4 页（采购例子和 Plan Mode）、第 16 页（何时重新规划）、第 21 页（固定角色多智能体的问题）和第 28 页（Vending-Bench 的错误链）。第 13 页经典规划和第 22 页 SayCan 可以快进。第 39–44 页 MACU 的结果只在图表里，讲义没有数字，要看视频。",
+ "watch_en": "Pause on pages 2–4 (the procurement example and Plan Mode), 16 (when to replan), 21 (the trouble with fixed-role multi-agent setups) and 28 (the Vending-Bench error chain). Skim classical planning on page 13 and SayCan on page 22. The MACU results on pages 39–44 live only in figures with no numbers in the slide text, so watch the video."
+}

@@ -1,0 +1,245 @@
+{
+ "code": "1a",
+ "tldr_zh": "这是整门课的开场：Agent 本质上就是“一个语言模型被放进循环里”，模型把工具调用当成普通文字写出来，外面的 harness 负责真正执行，再把结果喂回去。课程把 Agent 需要的能力拆成六类，每类都可以靠训练模型或改造 harness 来获得，并强调 Agent 是一整套系统，不只是一个模型。",
+ "tldr_en": "The opening lecture defines an agent as a language model running in a loop: the model writes tool calls as ordinary tokens, a harness executes them, and the results come back as new input. It splits agent ability into six capabilities, each reachable through model training or harness engineering, and frames agents as whole systems rather than just models.",
+ "why_zh": "Claude Code、Codex 这类工具正是这节课里的“模型 + harness”组合，项目里的 AGENTS.md 规则、skills、hooks 都属于 harness 工程。看懂这张地图，评测或改进 Agent 时就能把每个变量（换模型 vs. 改规则 vs. 加工具）放到正确的格子里。",
+ "why_en": "Tools like Claude Code and Codex are exactly the model-plus-harness pairing this lecture describes, and a project's AGENTS.md rules, skills and hooks are all harness engineering. With this map, anyone evaluating or improving an agent can label each variable correctly: a model swap, a rule change, or a new tool.",
+ "sections": [
+  {
+   "title_zh": "开场：Agent 现在能做到什么、该放手到什么程度",
+   "title_en": "Opening: what agents can do now, and how much to let them do",
+   "pages": [
+    2,
+    6
+   ],
+   "points_zh": [
+    "开场例子：据幻灯片引用的 Anthropic 2026 文章，十几个并行的 [[agent|Agent]] 用两周写出约十万行、能编译 Linux 内核的 C 编译器。[[long-horizon|长程任务]]已经进入可行范围。",
+    "幻灯片还引用了一条 2026 年 2 月的社交媒体帖子，但讲义文字里没有内容，具体讲了什么要看视频。",
+    "随后是一个分类练习：哪些事可以让 Agent 自己做、哪些要先问人、哪些绝不能交给它。比如“排查网店结账故障”和“根据血糖数据调胰岛素”，出错代价完全不同。这就是 [[autonomy|自主程度]]和 [[human-in-the-loop|人在回路中]]的问题。",
+    "这里没有标准答案：分档取决于出错能不能撤回、影响多少人、需要哪些 [[permission|权限]]。",
+    "最后两段视频演示：一个多模态 [[computer-use|电脑操作 Agent]]，以及在 [[openhands|OpenHands]] 里做可视化调试的 [[coding-agent|编程 Agent]]。讲义只有标题，细节看视频。"
+   ],
+   "points_en": [
+    "Opening example: per the Anthropic 2026 post cited on the slide, sixteen parallel [[agent|agents]] spent two weeks building a C compiler of about 100,000 lines that compiles the Linux kernel. [[long-horizon|Long-horizon tasks]] are now within reach.",
+    "The slides also cite a social media post from February 2026, but the slide text gives no content, so watch the video for what it showed.",
+    "Next comes a sorting exercise: which jobs an agent may do alone, which need a human's OK first, and which it should never touch. Debugging a store's checkout and adjusting an insulin dose carry very different costs of failure. This is the question of [[autonomy|autonomy level]] and [[human-in-the-loop|human in the loop]].",
+    "There is no single right answer: it depends on whether mistakes can be undone, how many people are affected, and what [[permission|permissions]] the job needs.",
+    "Two video demos close the opening: a multimodal [[computer-use|computer-use agent]] and a [[coding-agent|coding agent]] doing visual debugging in [[openhands|OpenHands]]. The slides give only titles, so see the video for details."
+   ]
+  },
+  {
+   "title_zh": "什么是 Agent：感知、行动、奖励",
+   "title_en": "What an agent is: perceive, act, get rewarded",
+   "pages": [
+    9,
+    9
+   ],
+   "points_zh": [
+    "教科书（Russell & Norvig）的说法很宽：只要一个东西能“看到”周围的 [[environment|环境]]，又能动手改变它，就可以叫 [[agent|Agent]]。恒温器勉强也算，所以关键在于它看什么、能做什么。",
+    "换成编程 Agent：环境就是你的代码仓库；它的 [[observation|观察]]是读到的文件和命令输出，[[action|动作]]是改文件、跑 [[cli|命令]]。",
+    "还需要一个判断好坏的 [[reward|奖励]]信号，可以是测试通过，也可以是 [[llm-judge|LLM 评委]]照着 [[rubric|评分细则]]打分，或者用户的反馈。",
+    "一个自动评分器（能否构建、测试是否通过、改动是否越界）本质上就是在为 Agent 定义奖励。"
+   ],
+   "points_en": [
+    "The textbook definition (Russell & Norvig) is broad: anything that can sense its [[environment|environment]] and act to change it counts as an [[agent|agent]]. Even a thermostat sort of qualifies, so what matters is what it senses and what it can do.",
+    "For a coding agent, the environment is your repository; its [[observation|observations]] are the files and command output it reads, and its [[action|actions]] are editing files and running [[cli|shell commands]].",
+    "You also need a [[reward|reward]] signal that says how well it did: tests passing, an [[llm-judge|LLM judge]] scoring against a [[rubric|rubric]], or user feedback.",
+    "An automatic grader (does it build, do tests pass, did it stay in scope) is really a reward definition for the agent."
+   ]
+  },
+  {
+   "title_zh": "回顾语言模型：逐个预测下一个词元",
+   "title_en": "Language model recap: predicting one token at a time",
+   "pages": [
+    10,
+    10
+   ],
+   "points_zh": [
+    "[[llm|大语言模型]]每一步只做一件事：根据前面所有内容，估计下一个 [[token|Token]] 该是什么，选一个接到末尾，再继续。",
+    "[[chain-of-thought|思维链]]就是让模型在给答案之前先写出中间推理；这些推理 Token 会变成后续预测的 [[context-window|上下文]]。",
+    "类比：像心算前先在草稿纸上写几步。不完全的地方是，这张“草稿纸”就是模型自己的输入，写错的一步也会被当真继续用。",
+    "这一页为后面埋了伏笔：如果模型只会续写文字，它怎么“动手做事”？答案在下一节。"
+   ],
+   "points_en": [
+    "A [[llm|large language model]] does one thing per step: given everything so far, it estimates what the next [[token|token]] should be, picks one, appends it, and repeats.",
+    "[[chain-of-thought|Chain of thought]] means the model writes intermediate reasoning before the answer, and those reasoning tokens become [[context-window|context]] for later predictions.",
+    "Analogy: scratch work before mental arithmetic. Where it breaks: the scratch paper is the model's own input, so a wrong step gets treated as true and carried forward.",
+    "This slide sets up the key puzzle: if a model only continues text, how can it take action? The next section answers it."
+   ]
+  },
+  {
+   "title_zh": "工具：动作也只是一串 Token",
+   "title_en": "Tools: actions are just more tokens",
+   "pages": [
+    11,
+    13
+   ],
+   "points_zh": [
+    "[[tool-schema|工具定义]]相当于贴在工具上的说明书：名字、用途、参数要填什么格式，参数格式用 [[json-schema|JSON Schema]] 来写。",
+    "[[chat-template|对话模板]]会把这份说明书转成模型读得到的纯文本。模型从头到尾看到的都只是文字。",
+    "[[tool-call|工具调用]]同理：模型写出一段“我要用哪个工具、参数是什么”的文字；工具跑完的结果也被转成文字放回对话里。",
+    "核心观点：对模型来说，调工具和说话没有本质区别，都是预测 Token。真正动手的是 [[harness|harness]]：它读懂这段文字、检查格式、执行工具，再把输出当作 [[observation|观察]]交还给模型。",
+    "启示：工具描述写得清不清楚，直接决定模型会不会选对工具、填对参数，它和 [[prompt|提示词]]一样需要打磨。"
+   ],
+   "points_en": [
+    "A [[tool-schema|tool definition]] is like a label on the tool: its name, what it is for, and what arguments it expects, with the argument format written in [[json-schema|JSON Schema]].",
+    "The [[chat-template|chat template]] turns that label into plain text the model can read. The model only ever sees text.",
+    "A [[tool-call|tool call]] works the same way: the model writes text saying which tool to use with which arguments, and the tool's output is turned back into text in the conversation.",
+    "The key idea: to the model, calling a tool is no different from talking; both are token prediction. The [[harness|harness]] does the real work: it reads that text, checks it, runs the tool, and hands the output back as an [[observation|observation]].",
+    "Takeaway: how clearly a tool is described decides whether the model picks the right tool and fills the right arguments, so it deserves the same care as a [[prompt|prompt]]."
+   ]
+  },
+  {
+   "title_zh": "Agent = 循环里的模型",
+   "title_en": "An agent is a model in a loop",
+   "pages": [
+    14,
+    16
+   ],
+   "points_zh": [
+    "把上一节串成一个圈就是 [[agent-loop|Agent 循环]]：模型读上下文、决定调用什么，harness 执行，结果追加进历史，模型再读一遍，直到它决定把答案交给用户。",
+    "幻灯片的例子里，连“回复用户”本身也被设计成一次 [[tool-call|工具调用]]，这样循环里的每一步形式都一样。",
+    "[[mini-swe-agent|mini-SWE-agent]] 展示了一个极简的 [[react|ReAct]] 控制器，核心逻辑就是“问模型、执行动作、把结果记下来”反复转。代码很短，值得对着 [[harness|harness]] 的概念读一遍。",
+    "作业 1 就是实现并扩展这样一个控制器，自己设计工具，并拿来做软件任务。",
+    "整个过程留下的记录叫 [[trajectory|轨迹]]；幻灯片指向 [[swe-bench|SWE-bench]] 网站上的真实示例（讲义只有链接）。评测一批任务时，读轨迹就是做 [[error-analysis|错误分析]]的主要材料。"
+   ],
+   "points_en": [
+    "Wire the previous section into a cycle and you get the [[agent-loop|agent loop]]: the model reads the context and picks a call, the harness runs it, the result joins the history, and the model reads again until it decides to hand the user an answer.",
+    "In the slide's example, even replying to the user is designed as a [[tool-call|tool call]], so every step of the loop has the same shape.",
+    "[[mini-swe-agent|mini-SWE-agent]] shows a minimal [[react|ReAct]] controller whose core is simply ask the model, run the action, record the result, repeat. The code is short and worth reading alongside the idea of a [[harness|harness]].",
+    "Assignment 1 is to implement and extend such a controller, design your own tools, and use it on software tasks.",
+    "The record left behind is a [[trajectory|trajectory]]; the slide links to real ones on the [[swe-bench|SWE-bench]] site (the slide itself has only the link). When you evaluate an agent on a batch of tasks, reading trajectories is the main input for [[error-analysis|error analysis]]."
+   ]
+  },
+  {
+   "title_zh": "六种能力，两条路线",
+   "title_en": "Six capabilities, two ways to build them",
+   "pages": [
+    17,
+    19
+   ],
+   "points_zh": [
+    "课程列出好 Agent 需要的六类能力，从“[[tool-use|工具]]用得准”一直到“[[safety|安全]]”，中间包括长上下文、可定制、复杂任务和理解环境。下面两节逐一展开。",
+    "第一条路是改模型本身：通过 [[pretraining|预训练]]、[[sft|监督微调]]或 [[rl|强化学习]]，把能力“练进”模型里。",
+    "第二条路是改模型周围的系统，即 [[harness|harness]] 工程：给它更好的提示、工具、[[memory|记忆]]和流程控制，并在外面加检查和兜底。这时能力来自模型和 harness 的搭配。",
+    "训练大致分三段：预训练打通用底子，SFT 用示范教会格式和工具调用，RL 则看整条 [[trajectory|轨迹]]的结果给奖惩。",
+    "大多数团队日常能做的改进（写 [[agents-md|AGENTS.md]] 规则、加 [[skills|Skills]]、换模型）几乎全在第二条路上，正好是不需要 GPU 就能做的那一半。"
+   ],
+   "points_en": [
+    "The course lists six capabilities a good agent needs, running from using [[tool-use|tools]] accurately to [[safety|safety]], with long context, customization, complex tasks and environment understanding in between. The next two sections walk through them.",
+    "Route one is changing the model itself: use [[pretraining|pretraining]], [[sft|SFT]] or [[rl|RL]] to train the capability into it.",
+    "Route two is changing the system around the model, which is [[harness|harness]] engineering: better prompts, tools, [[memory|memory]] and control flow, plus checks and fallbacks around it. The capability then comes from how model and harness fit together.",
+    "Training has roughly three stages: pretraining builds general knowledge, SFT teaches formats and tool calls from demonstrations, and RL rewards or penalizes based on how a whole [[trajectory|trajectory]] turns out.",
+    "Most improvements teams can make day to day (writing [[agents-md|AGENTS.md]] rules, adding [[skills|skills]], choosing a model) sit almost entirely on route two, which is the half you can work on without GPUs."
+   ]
+  },
+  {
+   "title_zh": "能力 1–3：工具调用、长上下文、可定制",
+   "title_en": "Capabilities 1–3: tool calling, long context, customization",
+   "pages": [
+    20,
+    22
+   ],
+   "points_zh": [
+    "工具调用要准：harness 可以在生成时就限制模型只能写出合法格式（语法约束解码）；训练侧则拿大量 [[tool-call|工具调用]]记录做 [[sft|SFT]]。",
+    "长对话不跑偏：harness 可以把旧历史 [[compaction|压缩成摘要]]、需要时再去查 [[memory|记忆]]、或把子任务交给 [[sub-agent|子 Agent]]，免得 [[context-window|上下文窗口]]被塞满；训练侧专门练长上下文。",
+    "可定制：同一个模型要适应不同的人和项目，harness 靠记忆、[[skills|Skills]] 和自定义工具，训练侧则可以用 [[rl|RL]] 从用户反馈里学。",
+    "一个团队给编程 Agent 写的 [[agents-md|AGENTS.md]] 规则和 skills 就属于“可定制”这一格，它们到底有没有用，可以拿 [[evaluation|评测]]来量。"
+   ],
+   "points_en": [
+    "Accurate tool calls: the harness can restrict generation so only valid formats come out (grammar-constrained decoding); training uses [[sft|SFT]] on many [[tool-call|tool-call]] traces.",
+    "Staying coherent over long sessions: the harness can [[compaction|compact]] old history into a summary, look things up in [[memory|memory]] when needed, or pass subtasks to a [[sub-agent|sub-agent]], so the [[context-window|context window]] does not fill up; training practices long contexts directly.",
+    "Customization: to fit one model to different people and projects, the harness uses memory, [[skills|skills]] and custom tools, while training can use [[rl|RL]] to learn from user feedback.",
+    "A team's [[agents-md|AGENTS.md]] rules and skills for a coding agent belong in this customization slot, and whether they help is something you can measure with [[evaluation|evals]]."
+   ]
+  },
+  {
+   "title_zh": "能力 4–6：复杂任务、理解环境、安全",
+   "title_en": "Capabilities 4–6: complex tasks, environment understanding, safety",
+   "pages": [
+    23,
+    25
+   ],
+   "points_zh": [
+    "复杂任务：harness 给 Agent [[planning|规划]]和[[task-decomposition|拆解任务]]的工具，或分派给 [[sub-agent|子 Agent]] 再回头验证；训练侧在[[long-horizon|长程任务]]上做 [[rl|RL]]。",
+    "理解环境：harness 可以把领域知识写成 [[skills|Skills]]；训练侧让模型熟悉某类环境返回的 [[observation|观察]]长什么样，或直接在该领域的 [[env-gym|训练环境]]里练。",
+    "安全：harness 一侧是把工具关进 [[sandbox|沙箱]]、尽量不让 Agent 碰到[[oauth|凭证]]、并[[monitoring|监控]]它的轨迹；训练侧是带安全约束的 RL。",
+    "规律：几乎每种能力都有两条路。改 harness 快而便宜，改训练更深但更贵，实际产品往往两者叠加。"
+   ],
+   "points_en": [
+    "Complex tasks: the harness gives the agent tools for [[planning|planning]] and [[task-decomposition|breaking work down]], or delegates to a [[sub-agent|sub-agent]] and checks the result; training runs [[rl|RL]] on [[long-horizon|long-horizon tasks]].",
+    "Environment understanding: the harness can package domain knowledge as [[skills|skills]]; training gets the model used to what [[observation|observations]] from that environment look like, or practices in domain-specific [[env-gym|training environments]].",
+    "Safety: on the harness side, lock tools in a [[sandbox|sandbox]], keep [[oauth|credentials]] out of reach, and [[monitoring|monitor]] trajectories; on the training side, RL with safety built into the objective.",
+    "The pattern: almost every capability has both routes. Harness changes are fast and cheap; training goes deeper but costs more. Real products usually stack both."
+   ]
+  },
+  {
+   "title_zh": "Agent 是系统，不只是模型",
+   "title_en": "Agents are systems, not just models",
+   "pages": [
+    26,
+    31
+   ],
+   "points_zh": [
+    "一个能上线的 Agent 背后不止模型，还有好几层基础设施，每层解决一类问题。可以把模型想成发动机，其余部分是整辆车。",
+    "[[harness|Harness]] 是方向盘和仪表盘：决定 Agent 能用哪些工具、记住什么、什么时候要停下来问人。[[claude-code|Claude Code、Codex]] 和 [[openhands|OpenHands]] 都属于这一层。",
+    "[[sandbox|沙箱]]是一个关起门的工作间，让 Agent 闯了祸也伤不到外面，而且每次都能从同一个干净状态开始。评测时每个任务都在全新的容器或仓库副本里跑，追求的正是这种可复现性。",
+    "[[inference|推理]]服务负责又快又省地让模型吐字（例如 [[sglang|vLLM、SGLang]]）；训练系统负责大规模收集 [[rollout|rollout]] 并更新模型。多数 Agent 开发者和使用者不会直接碰这两层。",
+    "[[observability|可观测性]]是行车记录仪：把每条轨迹和它的质量、[[cost|成本]]、耗时记下来，方便对比。这一层和 [[evaluation|评测]]关系最直接。"
+   ],
+   "points_en": [
+    "A production agent is more than a model: several layers of infrastructure sit around it, each solving one kind of problem. Think of the model as the engine and the rest as the car.",
+    "The [[harness|harness]] is the steering wheel and dashboard: it decides which tools the agent may use, what it remembers, and when it must stop and ask. [[claude-code|Claude Code, Codex]] and [[openhands|OpenHands]] live in this layer.",
+    "The [[sandbox|sandbox]] is a closed workshop, so the agent's mistakes cannot hurt anything outside and every run starts from the same clean state. Running each eval task in a fresh container or repository copy chases exactly that reproducibility.",
+    "[[inference|Inference]] serving makes the model generate quickly and cheaply (for example [[sglang|vLLM, SGLang]]); training systems collect [[rollout|rollouts]] at scale and update the model. Most people building or using agents rarely touch these two directly.",
+    "[[observability|Observability]] is the dashcam: it records each trajectory with its quality, [[cost|cost]] and time so runs can be compared. This layer connects most directly to [[evaluation|evals]]."
+   ]
+  },
+  {
+   "title_zh": "课程目标、作业与规则",
+   "title_en": "Course goals, assignments and policies",
+   "pages": [
+    32,
+    38
+   ],
+   "points_zh": [
+    "课程目标可以概括成五个词：搭建、评测、训练、[[safety|安全]]、研究。具体说就是能在开源 [[llm|LLM]] 上自己做出 Agent，并会衡量和改进它。",
+    "三个作业依次对应前三个词：A1 写 [[harness|harness]] 并跑出可复现的基线，A2 做[[evaluation|评测]]，A3 训练或改造一个部件；最后是团队研究项目。",
+    "A2 强调“演示不等于证据”，这一点对任何做 Agent 的人都适用：几次漂亮的成功说明不了 Agent 或流程真的变好，要有固定任务集和可重复的打分，并认真看[[error-analysis|失败案例]]。",
+    "学期安排：先讲能力，再讲[[coding-agent|编程]]和 GUI 领域，然后是 [[sft|SFT]]、[[rl|RL]] 与[[deep-research|深度研究]]，接着是框架与安全、人机交互与[[multi-agent|多智能体]]，最后是前沿话题。",
+    "规则要点：选课要求真正训练过语言模型；一般允许用 AI 工具，但每堂课的 highlights 必须自己写，交上去的每个结论都要能当面讲清。成绩比例和迟交规则以 Canvas 为准。"
+   ],
+   "points_en": [
+    "The course goals boil down to five words: build, evaluate, train, [[safety|safety]], research. In practice, you should be able to make your own agent on an open [[llm|LLM]] and know how to measure and improve it.",
+    "The three assignments map to the first three: A1 writes a [[harness|harness]] and gets a reproducible baseline, A2 is about [[evaluation|evaluation]], and A3 trains or adapts a component. A team research project follows.",
+    "A2 stresses that a demo is not evidence, a point that applies to anyone building agents: a few nice wins do not prove an agent or setup improved. You need a fixed task set, repeatable scoring, and a close look at [[error-analysis|failure cases]].",
+    "Semester flow: capabilities first, then the [[coding-agent|coding]] and GUI domains, then [[sft|SFT]], [[rl|RL]] and [[deep-research|deep research]], then frameworks and safety, human interaction and [[multi-agent|multi-agent]] systems, and finally advanced topics.",
+    "Policies: enrollment requires real experience training language models; AI tools are generally allowed, but lecture highlights must be your own writing and you must be able to defend every claim you submit. Canvas has the authoritative grading and late rules."
+   ]
+  }
+ ],
+ "key_terms": [
+  "agent",
+  "agent-loop",
+  "harness",
+  "tool-call",
+  "environment",
+  "observation",
+  "action",
+  "reward",
+  "trajectory",
+  "react"
+ ],
+ "check_zh": [
+  "模型只会预测下一个 Token，它是怎么“读文件”的？请讲清楚模型和 harness 各做了哪一步。",
+  "举一个你熟悉的 Agent 使用场景（比如编程 Agent 修一个 bug），分别说出它对应的环境、观察、动作和奖励。",
+  "同一种能力（比如长对话不跑偏），用训练和用 harness 工程分别怎么实现？一个团队调整 AGENTS.md 规则来改进 Agent，属于哪条路线？"
+ ],
+ "check_en": [
+  "A model only predicts the next token, so how does it read a file? Explain which step the model does and which the harness does.",
+  "Take one familiar agent scenario (say, a coding agent fixing a bug) and name its environment, observations, actions and reward.",
+  "For one capability (say, staying coherent over long sessions), how would you get it through training versus harness engineering? Which route is a team taking when it tunes its AGENTS.md rules to improve an agent?"
+ ],
+ "watch_zh": "最值得暂停的是第 11–15 页：看清工具定义和调用如何变成纯文本、mini-SWE-agent 的循环有多短。第 7–8 页（教学团队、赞助）和第 35–38 页的行政规则可以快进，需要时再回来查。",
+ "watch_en": "Pause on pages 11–15 to see how tool definitions and calls become plain text and how short the mini-SWE-agent loop is. Skip the team and sponsor slides (7–8) and the admin policies (35–38), and come back to them when needed."
+}

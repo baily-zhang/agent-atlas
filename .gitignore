@@ -1,0 +1,12 @@
+raw/
+build/lecture_pages.json
+build/excerpts.json
+build/packets/
+build/lecture_meta.json
+public_site/
+site/
+artifact/
+pipeline/private_meta.py
+__pycache__/
+*.pyc
+.DS_Store

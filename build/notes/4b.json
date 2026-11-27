@@ -1,0 +1,225 @@
+{
+ "code": "4b",
+ "tldr_zh": "这节课讲怎么用监督微调（SFT）把录下来的 Agent 轨迹“刻进”模型权重：轨迹先经对话模板变成一串 Token，只在 Agent 自己写的部分算损失。真正决定效果的往往是选哪些轨迹、从哪些任务来、用哪个老师模型，而不是训练超参数。低损失不保证 Agent 真能干活，必须在目标 harness 里实测；SFT 的最终角色是给后续强化学习打一个好底子。",
+ "tldr_en": "This lecture covers how supervised fine-tuning (SFT) bakes recorded agent trajectories into model weights: a chat template turns each trajectory into one token sequence, and loss is computed only on what the agent itself wrote. What matters most is usually which trajectories you pick, which tasks they come from and which teacher model produced them, not training hyperparameters. Low loss does not guarantee a working agent, so you must test inside the target harness; SFT's ultimate job is to give reinforcement learning a good starting point.",
+ "why_zh": "即使不自己训练模型，“数据选择”的教训也适用：测试通过的轨迹可能满是无效循环和残留调试代码，排行榜第一的模型也不一定是最好的老师。评测 Agent 时除了看测试过没过，也该看过程是否干净，并在自己实际用的 harness 里实测。",
+ "why_en": "Even if you never train a model, the data-selection lessons apply: a trajectory that passes its tests can be full of messy loops and leftover debug code, and the top leaderboard model is not necessarily the best teacher. When evaluating agents, check whether the process was clean, not just whether tests passed, and test inside the harness you actually use.",
+ "sections": [
+  {
+   "title_zh": "为什么要改权重：SFT 在训练流程中的位置",
+   "title_en": "Why change the weights: where SFT fits in the pipeline",
+   "pages": [
+    1,
+    9
+   ],
+   "points_zh": [
+    "一条编程 Agent 的[[trajectory|轨迹]]就是一份完整记录：[[system-prompt|系统提示词]]、issue、Agent 的思考和命令、命令返回的[[observation|观察]]，最后由仓库自带的[[unit-test|测试]]决定成没成功。",
+    "改变 Agent 行为有三处可以下手：塞进[[context-window|上下文]]（秒级生效但费钱、杂乱）、外部文件如 [[skills|Skills]] 和[[memory|记忆]]（可读可改可迁移），以及模型权重（一次训练后每次调用都受益，但慢、不透明、换模型就失效）。这节课讲第三种。",
+    "SFT 教会模型：写出这个 [[harness|harness]] 真能执行的[[tool-call|工具调用]]、在长对话里坚持下去、等工具返回结果而不是自己编一个。但数据里的坏习惯（多余的评论、重复命令）它也会一起学走。",
+    "完整流程是[[pretraining|预训练]]、中段训练、[[sft|SFT]]、[[rl|RL]]，每往下一步，[[token|Token]] 数越少、筛选越精细。",
+    "SFT 给 RL 提供“冷启动”起点。幻灯片提到 [[deepseek|DeepSeek]]-R1-Zero 曾跳过 SFT 直接做 RL，但输出语言混杂难读，下一代 R1 又加回了少量精选示范。",
+    "对比：SFT 从录好的轨迹学、每个 Token 都有目标，擅长教格式和工具调用；RL 从自己的 [[rollout|rollout]] 学、每条只有一个[[reward|奖励]]分数，更适合把模型本来就摸得到边的能力磨得更好。"
+   ],
+   "points_en": [
+    "A coding agent's [[trajectory|trajectory]] is a full record: the [[system-prompt|system prompt]], the issue, the agent's thoughts and commands, the [[observation|observations]] those commands returned, with the repository's own [[unit-test|tests]] deciding success.",
+    "There are three places to change an agent: the [[context-window|context]] (instant but costly and noisy), external artifacts such as [[skills|skills]] and [[memory|memory]] (inspectable, editable, portable), or model weights (one training run and every later call benefits, but slow, opaque and tied to one model). This lecture is about the third.",
+    "SFT teaches the model to emit [[tool-call|tool calls]] this [[harness|harness]] can execute, to persist through long conversations, and to pause for real tool output rather than making one up. It also picks up any bad habits in the data, such as extra commentary or repeated commands.",
+    "The full pipeline is [[pretraining|pretraining]], mid-training, [[sft|SFT]], then [[rl|RL]]; each step uses fewer [[token|tokens]], more carefully curated.",
+    "SFT gives RL a cold-start checkpoint. The slides note that [[deepseek|DeepSeek]]-R1-Zero skipped SFT and ran RL directly, but its output mixed languages and was hard to read, so the next model, R1, brought back a small set of curated examples.",
+    "Contrast: SFT learns from recorded trajectories with a target for every token and suits teaching formats and tool calls; RL learns from its own [[rollout|rollouts]] with a single [[reward|reward]] each and suits polishing skills the model can already half-manage."
+   ]
+  },
+  {
+   "title_zh": "把轨迹变成 Token，并决定哪些 Token 算分",
+   "title_en": "Turning trajectories into tokens, and choosing which tokens count",
+   "pages": [
+    10,
+    15
+   ],
+   "points_zh": [
+    "[[chat-template|对话模板]]把整条[[trajectory|轨迹]]拼成一长串 [[token|Token]]，各角色之间用特殊标记分隔。模型看到的只是这一串字符。",
+    "关键决定：[[loss|损失]]只在 Agent 自己写的部分计算，提示词、issue 和工具输出只当背景。道理是我们想让模型学会“怎么行动”，而不是学会“预测测试输出长什么样”。",
+    "做法是给每个 Token 一个 0/1 标记（掩码）：模板在渲染时记下 Agent 发言从哪开始到哪结束，换算成 Token 位置后标 1，其余标 0。训练时角色信息已经不在了，只剩字符串和这串标记。",
+    "TRL、Axolotl、LLaMA-Factory 三个常用框架做的是同一件事，只是设置方式不同。",
+    "结束标记必须算进损失：每轮开头的角色标记在推理时由 [[harness|harness]] 自动加上，模型不用学；但“我说完了”是模型自己要发出的信号，不训练它，模型可能停不下来。"
+   ],
+   "points_en": [
+    "The [[chat-template|chat template]] stitches the whole [[trajectory|trajectory]] into one long string of [[token|tokens]], with special markers between roles. That string is all the model sees.",
+    "The key decision: compute [[loss|loss]] only on what the agent wrote; prompts, issues and tool output are context only. The goal is to learn how to act, not to predict what test output looks like.",
+    "This is done with a 0/1 mask per token: while rendering, the template records where each agent turn starts and ends, those positions are mapped to tokens and marked 1, everything else 0. By training time the roles are gone; only the string and the mask remain.",
+    "TRL, Axolotl and LLaMA-Factory, three common frameworks, all make the same decision through different settings.",
+    "The end-of-turn token must count toward the loss. The [[harness|harness]] inserts each turn's opening role marker at run time, so there is nothing to learn there; but signalling I am done is the model's own job, and if it never trains on that, it may keep going forever."
+   ]
+  },
+  {
+   "title_zh": "推理块、权重与按 Token 计算的陷阱",
+   "title_en": "Reasoning blocks, weighting and the per-token trap",
+   "pages": [
+    16,
+    19
+   ],
+   "points_zh": [
+    "[[chain-of-thought|推理]]块有两个独立开关：它留不留在[[context-window|上下文]]里（帮助解释后面的动作），以及要不要对它算[[loss|损失]]（会变成模型自己的写作风格）。幻灯片举了 Nemotron 的做法：被预算截断的推理照样保留给模型看，只是截断的那个人为断点不参与训练。",
+    "一条轨迹里，大段推理占掉了大部分损失，可真正必须写对的往往是那句很短的[[tool-call|工具调用]]。幻灯片引用的一篇论文用可学习的权重把两者重新配平，在多轮任务上收益更大。",
+    "一个常见坑：按“条数”平衡数据，但损失是按 [[token|Token]] 算的。理工科和编程的轨迹特别长，结果几乎吃掉了所有 Token。按条数配好比例后，一定要换算成 Token 再检查一遍。",
+    "开放问题：讲者说，目前找不到有人在 Agent 的 [[sft|SFT]] 上改过掩码并量过效果；已有的掩码实验都是单轮指令微调，条件和 Agent 轨迹恰好相反，而在 8B 规模上做这个实验其实很便宜。"
+   ],
+   "points_en": [
+    "A [[chain-of-thought|reasoning]] block has two separate switches: whether it stays in [[context-window|context]] (it explains the following action) and whether it is trained on with [[loss|loss]] (it becomes the model's own writing style). The slides cite Nemotron: reasoning cut short by a budget is still shown to the model, but the artificial cut point itself is excluded from training.",
+    "Within a trajectory, long reasoning accounts for most of the loss, yet the part that truly has to be right is often a brief [[tool-call|tool call]]. A paper cited on the slides reweights the two with a learned factor, and the payoff is larger on multi-turn tasks.",
+    "A common trap: balancing data by counting examples when loss is computed per [[token|token]]. STEM and coding traces are much longer and end up taking nearly all the tokens. After balancing by count, always recheck the mix in tokens.",
+    "Open problem: the lecturer could not find anyone who has varied the mask in agent [[sft|SFT]] and measured the result. Existing masking studies are single-turn instruction tuning, whose conditions are the opposite of agent trajectories, and running the experiment at 8B scale would be cheap."
+   ]
+  },
+  {
+   "title_zh": "轨迹从哪来：蒸馏与“成功但不干净”",
+   "title_en": "Where trajectories come from: distillation and messy successes",
+   "pages": [
+    20,
+    24
+   ],
+   "points_zh": [
+    "按两个维度分：谁跑的任务（更强的模型 vs. 模型自己），以及是全留还是只留通过的。大多数 Agent SFT 数据属于“强模型跑、只留通过的”，这就是[[distillation|蒸馏]]加[[rejection-sampling|拒绝采样]]。",
+    "让模型自己生成数据再筛选，反复迭代，就是后面课程会讲的专家迭代。",
+    "SWE-Gym 的例子：用两个商用模型跑任务，只留下几百条通过测试的轨迹，拿来微调一个 32B 的 [[qwen|Qwen]] 模型，两个 [[swe-bench|SWE-bench]] 子集上都涨了十多分。",
+    "另一张图显示：任务不变、只增加每个任务采样的[[trajectory|轨迹]]数，准确率在算力用完时还在上升。",
+    "坑：测试通过不等于过程好。有的轨迹大半时间在“改一下、跑测试”里打转，有的在最终[[patch|补丁]]里留下了调试打印。训练时每个动作都被当作正确答案来模仿，模型学会修 bug 的同时，也把这些毛病学了进去。"
+   ],
+   "points_en": [
+    "Two axes: who ran the task (a stronger model or the model itself) and whether you keep everything or only passing runs. Most agent SFT data is strong-model runs filtered to the passing ones, which is [[distillation|distillation]] plus [[rejection-sampling|rejection sampling]].",
+    "When the model generates its own data, filters it and repeats, that is expert iteration, covered in a later lecture.",
+    "SWE-Gym example: two commercial models ran the tasks, only a few hundred passing runs were kept, and a 32B [[qwen|Qwen]] model fine-tuned on them gained over ten points on both [[swe-bench|SWE-bench]] splits.",
+    "Another plot shows that with the same tasks, adding more sampled [[trajectory|trajectories]] per task kept raising accuracy until the sampling compute ran out.",
+    "The catch: passing tests does not mean a good process. Some runs spent most turns in an edit-and-test loop, others left debug prints in the final [[patch|patch]]. Training treats every recorded action as the right answer, so the model picks up those habits along with the fix."
+   ]
+  },
+  {
+   "title_zh": "怎么挑数据：过滤、老师、任务来源与规模",
+   "title_en": "Picking data: filters, teachers, task sources and scale",
+   "pages": [
+    25,
+    29
+   ],
+   "points_zh": [
+    "幻灯片里效果最好的过滤器只是数轮数，丢掉少于五轮的[[trajectory|轨迹]]。轮数反映的是“折腾了多久”而不是“做得好不好”，所以它会误删干净利落的短修复、留下拖沓的长轨迹，但平均下来仍然有帮助。",
+    "选老师：幻灯片中在[[benchmark|基准]]上最强的那个模型，[[distillation|蒸馏]]出的学生反而最弱。别迷信排行榜，拿两个候选老师各训一个学生、比一比，花不了多少钱。",
+    "在所有因素里，任务从哪来对结果影响最大，而且不同来源帮的是不同基准。建议先在这里花功夫，挑几个最好的来源混在一起（幻灯片说四到八个），来源再多也没有额外收益。",
+    "扩数据时，只给原来的任务多采几次，曲线会变平；加入新任务，曲线就继续往上走。",
+    "课堂讨论给了同一任务的三条轨迹：一条几轮就干净解决，一条走错后自我纠正，一条做了很多无效尝试才成功。你会留哪些？留下的那些里，哪些动作该参与[[loss|损失]]？按最少轮数过滤会在哪条上判断失误？"
+   ],
+   "points_en": [
+    "The best filter on the slides simply counts turns and drops [[trajectory|trajectories]] under five. Turn count reflects effort rather than quality, so it discards crisp short fixes and keeps sprawling ones, yet on average it still helped.",
+    "Choosing a teacher: the model that topped the [[benchmark|benchmarks]] [[distillation|distilled]] into the weakest student. Do not trust the leaderboard; training one student from each of two candidate teachers and comparing them costs little.",
+    "Of all the factors, where the tasks come from moved results the most, and each source helps different benchmarks. Put effort here first and blend a handful of the best sources (the slides say four to eight); adding more brought no extra gain.",
+    "When scaling data, sampling the old tasks more times levels off, while bringing in new tasks keeps the curve rising.",
+    "The class discussion offers three runs of one task: a short clean fix, a run that went wrong and corrected itself, and a run that succeeded after many useless tries. Which do you keep? Within those, which actions should count toward the [[loss|loss]]? Where would a minimum-turns filter misjudge?"
+   ]
+  },
+  {
+   "title_zh": "统一格式：一种表示服务多个数据集和 harness",
+   "title_en": "One format for many datasets and harnesses",
+   "pages": [
+    30,
+    34
+   ],
+   "points_zh": [
+    "不同团队的 Agent 数据集格式各异，比如网页有的存 HTML，有的存[[accessibility-tree|无障碍树]]。想一起训练，就得为每一对写转换器。",
+    "解决办法是一个统一的中间表示：每个数据集只转换一次，变成带类型的[[action|动作]]和[[observation|观察]]；网页那种情况两种信息都保留。这样转换器数量从“两两配对”降成“各写一次”。",
+    "训练前再按目标 [[harness|harness]]（如 [[openhands|OpenHands]]、SWE-Agent）渲染回去，同时决定[[system-prompt|系统提示词]]和上下文过长时怎么处理。然后检查：工具调用能解析吗、每次调用都带思考吗、对话结尾对吗。",
+    "实验只改训练数据、其余全部固定：用多领域混合数据训出的模型，即使拿某个单一领域自己的[[benchmark|基准]]来考，也比只用该领域数据训的更好。"
+   ],
+   "points_en": [
+    "Agent datasets from different groups use different formats; for web pages, some save HTML and others the [[accessibility-tree|accessibility tree]]. Training on them together means writing a converter for every pair.",
+    "The fix is one shared intermediate representation: convert each dataset once into typed [[action|actions]] and [[observation|observations]], keeping both kinds of web information. Converters go from one per pair to one per dataset and one per harness.",
+    "Before training, render back out for the target [[harness|harness]] (such as [[openhands|OpenHands]] or SWE-Agent), choosing the [[system-prompt|system prompt]] and how to handle overlong context. Then check that tool calls parse, each call has a thought, and conversations end correctly.",
+    "In an experiment that changed only the training data, a model trained on a multi-domain blend outscored a single-domain model even when tested on that one domain's own [[benchmark|benchmark]]."
+   ]
+  },
+  {
+   "title_zh": "实际训练：配置、专家路由、打包与模板漂移",
+   "title_en": "Running training: configs, expert routing, packing, template drift",
+   "pages": [
+    35,
+    40
+   ],
+   "points_zh": [
+    "幻灯片列出几个前沿模型公开的 [[sft|SFT]] 配置（序列长度、批大小、学习率），序列长度都在十几万到五十万 [[token|Token]] 量级。",
+    "前沿模型多是混合专家结构，而公开论文微调的大多是普通的稠密模型。在窄领域的 Agent 数据上微调混合专家模型，少数专家会吃掉大部分 Token；一种解法是在 SFT 阶段强力平衡路由并提高 dropout。",
+    "打包：训练用固定长度的序列，把多条完整对话塞进同一个序列，比用空白填充更省 [[gpu|GPU]]。对话不切断也不截断，这是有意为之，以减少[[hallucination|幻觉]]。",
+    "模板漂移：训练时用的[[chat-template|对话模板]]和上线时用的必须完全一致，连空格换行都不能差。有些模板在后面接上工具消息时，会回头改写前一轮的推理部分，于是同一段开头渲染出来却不一样了。",
+    "有些团队公开了完整的训练表、[[loss|损失]]曲线和中间检查点，读一份就能学到很多。"
+   ],
+   "points_en": [
+    "The slides list published [[sft|SFT]] configs from several frontier models (sequence length, batch size, learning rate), with sequence lengths in the hundreds of thousands of [[token|tokens]].",
+    "Frontier models are mostly mixtures of experts, while public papers usually fine-tune dense models. Fine-tuning a mixture of experts on narrow agent data lets a few experts take most tokens; one fix is to balance routing hard during SFT and raise dropout.",
+    "Packing: training uses fixed-length sequences, so several whole conversations are packed into one instead of padding, saving [[gpu|GPU]] time. Conversations are never split or truncated, a deliberate choice to reduce [[hallucination|hallucination]].",
+    "Template drift: the [[chat-template|chat template]] at training time and at serving time must be identical, whitespace included. Some templates go back and rewrite the previous turn's reasoning section once a tool message follows, so the same opening renders differently.",
+    "Some teams publish full training tables, [[loss|loss]] curves and intermediate checkpoints; reading one teaches a lot."
+   ]
+  },
+  {
+   "title_zh": "怎么知道它真的有效",
+   "title_en": "Knowing it worked",
+   "pages": [
+    41,
+    45
+   ],
+   "points_zh": [
+    "训练和实际运行之间有落差。训练时，模型永远是沿着录好的那条轨迹预测下一步；真正上线时没有录像可跟，它自己的每个动作都会改变接下来看到的画面。只要有一步和录像不同，它就进入了训练中从没见过的局面，这时[[loss|损失]]再低也说明不了什么。",
+    "动手前先做健全检查：拿二十来条样本，看模型能不能把它们背下来（过拟合）。如果连这都做不到，问题出在数据或代码的更上游。",
+    "接着把模型放进 [[harness|harness]] 里真跑，用结果可以客观检查的任务来[[evaluation|评测]]。看别人报告的数字也要留心：有时那是在几种 harness 里挑出的最好成绩。",
+    "训练集和测试集怎么切，要看你想证明什么：同一个任务的所有轨迹必须放在同一侧；如果想声称能泛化到没见过的仓库，就要按仓库切，免得[[contamination|数据泄漏]]。",
+    "只在一种 harness 里收集的数据，会顺带把那个 harness 的习惯教给模型，所以大厂会跨多种 harness 收集。另外，练一种能力会牵动其他能力，原本没打算改进的方面也要一起测。"
+   ],
+   "points_en": [
+    "There is a gap between training and real use. In training the model always predicts the next step along a logged example; in real use nothing guides it, and each of its own actions changes what it sees next. Once a single step diverges, it is somewhere training never went, and a low [[loss|loss]] tells you nothing there.",
+    "Start with a sanity check: take twenty or so examples and see whether the model can memorize them (overfit). If it cannot even do that, the problem lies further upstream in the data or code.",
+    "Then actually run the model inside a [[harness|harness]] and [[evaluation|evaluate]] on tasks whose outcomes can be checked objectively. Be wary of reported figures too: sometimes they are the best result picked across several harnesses.",
+    "How you split train and test depends on what you want to prove: every run of a given task must land on one side, and to claim generalization to unseen repositories you must split by repository, avoiding [[contamination|leakage]].",
+    "Data gathered in only one harness also teaches that harness's habits, which is why big labs collect across several. And training one skill shifts others, so measure the areas you never meant to change as well."
+   ]
+  },
+  {
+   "title_zh": "交接给强化学习",
+   "title_en": "Handing off to RL",
+   "pages": [
+    46,
+    49
+   ],
+   "points_zh": [
+    "幻灯片的对比很清楚：跳过 SFT 直接做 [[rl|RL]]，基础模型几乎没有进步；只做 [[sft|SFT]] 不做 RL，又和两者搭配的效果差一大截。",
+    "反直觉的结论：效果最好的方案，是故意挑一个还没把 SFT 分数刷到顶的检查点作为 RL 的起点。换句话说，挑 SFT 模型时就得想着后面要接 RL。",
+    "最后一页备用材料列出了三个框架的具体掩码开关，需要动手时再查。下节课讲强化学习基础，会从“[[reward|奖励]]怎么变成训练信号”讲起。"
+   ],
+   "points_en": [
+    "The slide's comparison is clear: going straight to [[rl|RL]] without SFT leaves the base model nearly unchanged, while [[sft|SFT]] without RL falls far behind what the combination achieves.",
+    "The counterintuitive finding: the best recipe deliberately picks a checkpoint whose SFT score has not yet peaked as the starting point for RL. In other words, choose your SFT model with the later RL stage in mind.",
+    "The backup slide lists the exact masking flags for the three frameworks, for when you need them. Next class covers RL basics, starting from how a [[reward|reward]] becomes a training signal."
+   ]
+  }
+ ],
+ "key_terms": [
+  "sft",
+  "trajectory",
+  "chat-template",
+  "loss",
+  "distillation",
+  "rejection-sampling",
+  "harness",
+  "token",
+  "rl",
+  "evaluation"
+ ],
+ "check_zh": [
+  "为什么 SFT 只对 Agent 自己写的 Token 算损失？结束标记为什么必须算进去？",
+  "一条通过了测试的轨迹，为什么仍可能不适合拿来训练？评分器能怎么发现这种情况？",
+  "训练损失很低，为什么不能说明 Agent 在实际使用中会表现好？应该怎么验证？"
+ ],
+ "check_en": [
+  "Why does SFT compute loss only on tokens the agent wrote, and why must the end-of-turn token be included?",
+  "Why might a trajectory that passed its tests still be a bad training example? How could a grader catch that?",
+  "Why does low training loss not show that the agent will work well in practice, and how should you check instead?"
+ ],
+ "watch_zh": "最值得暂停的是第 12–15 页（掩码怎么建、为什么结束标记要算分）、第 24–28 页（成功轨迹里的坏习惯、选老师和任务来源）和第 42 页（训练与运行的错位）。第 36–38 页的具体配置和第 49 页的框架开关可以快进。",
+ "watch_en": "Pause on pages 12–15 (how the mask is built and why the stop token counts), 24–28 (bad habits in passing runs, choosing teachers and task sources) and 42 (the train-versus-run mismatch). Skim the concrete configs on pages 36–38 and the framework flags on page 49."
+}

@@ -1,0 +1,193 @@
+{
+ "code": "13b",
+ "tldr_zh": "这节客座课（Karthik Narasimhan）的主线是：让 AI 产出东西越来越便宜，确认它对不对却依然很贵。讲者把评测史排成一架“验证梯子”，每往上一级，检查就更自动，但能覆盖的任务更窄；而面对动辄数天的 Agent 任务，下一级还没人造出来。他提出两根支柱：持续、大规模地测 Agent 是否稳定可靠，并用证据、风险提示和逐步放权，让人对 Agent 的信任恰到好处。",
+ "tldr_en": "This guest lecture (Karthik Narasimhan) turns on one tension: producing output keeps getting cheaper, while confirming it is right stays costly. The speaker arranges the history of evaluation as a 'verification ladder' where each step up checks more automatically but fits fewer tasks, and nobody has built the step for multi-day agent work yet. He offers two pillars: keep measuring, at scale, whether agents behave consistently, and use evidence, risk pointers and gradual hand-offs so that people trust agents just the right amount.",
+ "why_zh": "用 Agent 写代码的人总要在“每行都看”和“不看就合”之间取舍，这节课给了中间地带的方法：看 pass^k 而不只是 pass@1、让 Agent 附上证据和低置信标记、按任务类型逐步放权。",
+ "why_en": "Anyone shipping agent-written code has to choose between reading every line and merging unread, and this lecture offers the middle ground: track pass^k, not just pass@1; make the agent attach evidence and flag low-confidence lines; and grant autonomy task type by task type.",
+ "sections": [
+  {
+   "title_zh": "开场：生成便宜，验证昂贵",
+   "title_en": "Opening: generation is cheap, verification is expensive",
+   "pages": [
+    1,
+    3
+   ],
+   "points_zh": [
+    "开场投票摆出两个极端：逐行审完再用，耗掉的是你的时间；不细看就合并，埋下的是没人发现的错误。真正的问题是怎样设计介于两者之间的[[human-in-the-loop|人工把关]]。",
+    "讲者的视角：每一代 AI 的进展，都受制于“标准答案”由谁提供、要花多少钱和时间。产出越来越便宜，[[verifier|验证]]却没有同步变便宜。",
+    "他据此画出一架梯子：人工标注、环境自动给[[reward|奖励]]、借用开发者写的测试、模拟用户再查最终结果，最上面一级还空着。整节课就是一级级往上爬。"
+   ],
+   "points_en": [
+    "The opening poll sets out two extremes: audit every line first and pay in your own time, or merge without a close look and pay in bugs nobody notices. The real question is how to design the [[human-in-the-loop|human checkpoint]] in between.",
+    "The speaker's lens: AI progress in each period has been bounded by who supplies the correct answers and how much time and money that takes. Output keeps getting cheaper, but [[verifier|verification]] has not followed.",
+    "From this he draws a ladder: human annotation, automatic [[reward|rewards]] from an environment, borrowed developer tests, and simulated users plus a check of the end result, with the top step still empty. The lecture climbs it one step at a time."
+   ]
+  },
+  {
+   "title_zh": "演示时代与人工标注时代：基准会“过期”",
+   "title_en": "The demo era and human labels: benchmarks expire",
+   "pages": [
+    4,
+    7
+   ],
+   "points_zh": [
+    "最早靠演示说话：比如 1970 年前后的 SHRDLU，在自己搭的小世界里表现惊艳，一出剧本就失灵，也没有可比的分数来衡量进步。",
+    "第一级是人工标注：挑一个窄任务，雇人写出标准答案，让模型学着复现，最后报准确率。[[benchmark|基准]]越做越大、越做越难，但每一个发布后就不再变。",
+    "不变的题库迟早被做穿：幻灯片估算追平人类水平所用的时间，MNIST 约 18 年，ImageNet 约 6 年，GLUE 只用了约 1 年。",
+    "讲者引用古德哈特定律，大意是指标一旦被当成目标就会失真。这和 [[reward-hacking|奖励作弊]]是一类问题，也提醒我们别对一个小而固定的内部任务集调得过头。"
+   ],
+   "points_en": [
+    "It began with showpieces: SHRDLU, around 1970, dazzled inside a tiny world it was built for, fell apart off-script, and offered no score to track progress.",
+    "The first step is human annotation: pick a narrow task, hire people to write the answers, have a model learn to match them, and report accuracy. [[benchmark|Benchmarks]] grew bigger and harder, but each was frozen once released.",
+    "A frozen test set eventually gets solved: the slides estimate time to reach human level at about 18 years for MNIST, about 6 for ImageNet, and roughly 1 for GLUE.",
+    "The speaker invokes Goodhart's law: a number you optimize for stops telling you the truth. It belongs to the same family as [[reward-hacking|reward hacking]], and it warns against over-tuning on a small, fixed internal task set."
+   ]
+  },
+  {
+   "title_zh": "第二、三级：环境奖励与开发者测试",
+   "title_en": "Rungs two and three: environment rewards and developer tests",
+   "pages": [
+    8,
+    10
+   ],
+   "points_zh": [
+    "从“给一个标签”变成“在[[environment|环境]]里做事”后，过程要走很多步，正确做法不止一种，还会改动外界，所以只能写一段程序来判定成败。早期的例子是文字冒险游戏和点按钮的小网页任务。",
+    "第二级的代表 WebShop：上百万件真实商品、约 1.2 万条人写的购物需求，[[reward|奖励]]由程序比较 Agent 买的东西和隐藏答案有多接近。好处是无需人工就能扩大规模；缺点是这个分数只是近似用户真正想要的东西。",
+    "第三级的代表 [[swe-bench|SWE-bench]]：2000 多个真实 GitHub issue，直接跑项目原有的[[unit-test|测试]]看修没修好。幻灯片说解决率从 2023 年约 2% 涨到如今 90% 以上。",
+    "它的软肋是测试覆盖不全，结果这个[[benchmark|基准]]自己也得被复查。靠构建、测试和改动范围检查的自动[[verifier|评分器]]也站在这一级，盲区也一样。"
+   ],
+   "points_en": [
+    "Once the task changes from giving a label to doing things in an [[environment|environment]], there are many steps, more than one right way, and real changes to the world, so only a program can rule on success. Early examples were text adventures and small click-the-button web tasks.",
+    "Step two is typified by WebShop: around a million real products and roughly 12K shopping requests written by people, with the [[reward|reward]] computed by comparing what the agent bought with a hidden target. It scales with no human graders, but the score only approximates what the shopper really wanted.",
+    "Step three is typified by [[swe-bench|SWE-bench]]: 2,000+ real GitHub issues, judged by running each project's existing [[unit-test|tests]]. The slides say solve rates went from about 2% in 2023 to above 90% now.",
+    "Its weak spot is that tests leave gaps, so the [[benchmark|benchmark]] ended up needing an audit of its own. Automatic [[verifier|graders]] built on build, tests and scope checks live on this step and inherit the same gaps."
+   ]
+  },
+  {
+   "title_zh": "第四级：模拟用户、pass^k 与当下的基准版图",
+   "title_en": "Rung four: simulated users, pass^k, and today's benchmark landscape",
+   "pages": [
+    11,
+    13
+   ],
+   "points_zh": [
+    "第四级的代表 [[tau-bench|τ-bench]]：让一个模型扮演客户和 Agent 来回对话，结束后去查数据库最终变成了什么样。",
+    "它带来一个新指标 pass^k：同一题跑 k 遍，遍遍都对才算过，和 [[pass-at-k|pass@k]]（k 遍里对一次就行）方向相反。它揭示了“偶尔能做对”和“每次都做对”是两回事。",
+    "回看整架梯子：越往上，人工越少，但能套用的任务越窄，而且每一级都有自己的漏洞。",
+    "如今的基准覆盖网页与操作系统（如 [[browsecomp|BrowseComp]]、[[osworld|OSWorld]]）、专业工作、编程、科研和工具使用等方向，老毛病却反复出现：很快被做穿、题目可能[[contamination|混进训练数据]]、题目本身有错。"
+   ],
+   "points_en": [
+    "Step four is typified by [[tau-bench|τ-bench]]: one model plays a customer chatting with the agent, and afterwards the database is inspected to see where it ended up.",
+    "It brings a new metric, pass^k: run the same task k times and pass only if every run is right, the mirror image of [[pass-at-k|pass@k]] (one success in k is enough). It shows that 'can sometimes do it' and 'does it every time' are different things.",
+    "Looking back over the ladder: higher steps need less human effort but apply to fewer tasks, and every step has its own loophole.",
+    "Today's benchmarks span web and operating systems (such as [[browsecomp|BrowseComp]] and [[osworld|OSWorld]]), professional work, coding, research and tool use, yet the same flaws recur: they get solved fast, test items may [[contamination|slip into training data]], and some items are simply wrong."
+   ]
+  },
+  {
+   "title_zh": "缺失的第五级：谁来检查一周的 Agent 工作？",
+   "title_en": "The missing fifth rung: who checks a week of agent work?",
+   "pages": [
+    14,
+    15
+   ],
+   "points_zh": [
+    "幻灯片的趋势图：Agent 有一半把握完成的任务时长，大约每 4–7 个月翻一番，正从几分钟走向几小时、一个工作日乃至一周。",
+    "几分钟的活一眼就能核对，一周的[[long-horizon|长程任务]]该谁来查、怎么查？梯子上还没有这一级。",
+    "难点有二：错误往往藏得很深，人很难察觉；产出量又大到没人能逐一过目。",
+    "以前核对总比亲手做省事得多，可随着任务越拉越长，核对的[[cost|成本]]正追上生成。讲者特别说明这张图只是示意。"
+   ],
+   "points_en": [
+    "The slides' trend chart: the length of task an agent finishes about half the time doubles every 4–7 months or so, moving from minutes toward hours, a full workday and a week.",
+    "A few minutes of work can be checked at a glance, but who checks a week-long [[long-horizon|long-horizon task]], and how? The ladder has no step for that yet.",
+    "Two obstacles: mistakes tend to be buried where people overlook them, and the sheer volume of output exceeds what anyone can read.",
+    "Checking used to be much easier than doing; as tasks stretch longer, the [[cost|cost]] of checking is catching up with generation. The speaker flags this chart as illustrative only."
+   ]
+  },
+  {
+   "title_zh": "两根支柱：可靠性与信任",
+   "title_en": "Two pillars: reliability and trust",
+   "pages": [
+    16,
+    16
+   ],
+   "points_zh": [
+    "可靠性说的是 Agent 本身稳不稳；[[trust|信任]]说的是人和 Agent 之间的关系：人能否判断什么时候可以靠它。",
+    "幻灯片用“可靠与否 × 好不好验证”画了四个格子。例如 Agent 可靠且结果好查，就可以放手交给它；结果难查时还一味相信，就成了盲信。",
+    "目标是让依赖程度和 Agent 的真实水平对得上，信多了、信少了都算失败。这个框架出自 2004 年一篇讲人对自动化系统信任的经典论文，是 [[human-agent|人机交互]]里的老问题。"
+   ],
+   "points_en": [
+    "Reliability is about the agent alone: is it consistent? [[trust|Trust]] is about the relationship: can the person tell when leaning on it is safe?",
+    "The slide crosses 'reliable or not' with 'easy to check or not' into four boxes. For instance, a reliable agent with easy-to-check output can be handed the work; trusting it anyway when output is hard to check is blind faith.",
+    "The goal is reliance that matches the agent's real ability, with over-trust and under-trust both counted as failures. The framing comes from a classic 2004 paper on how people trust automated systems, an old [[human-agent|human-machine interaction]] question."
+   ]
+  },
+  {
+   "title_zh": "支柱一：把可靠性当成持续测量的指标",
+   "title_en": "Pillar one: reliability as a continuously measured metric",
+   "pages": [
+    17,
+    20
+   ],
+   "points_zh": [
+    "评测不是一次性考试，而是循环：上线后记录每次运行，挑出失败，把它们变成新题。题库一直在长，模型就没法靠背题过关。配套做法包括持续更新的基准、上线后的[[monitoring|监控]]和不停的红队攻击。",
+    "幻灯片举例：两个 Agent 单次成功率都在六成左右，但连跑 8 次全对的比例，一个仍约六成，另一个是零。所以除了单次分数，还要看多次运行的稳定性、换个问法或环境后的表现，以及[[cost|成本]]和延迟。",
+    "少见的故障只有跑得够多才会冒出来，所以要模拟成千上万次，再把失败归类，看看主要栽在哪几种坑上。这就是规模化的[[error-analysis|错误分析]]。",
+    "不只看结果，还要给整条[[trajectory|轨迹]]打分：幻灯片里订单最后确实取消了，结果上算通过，但过程中漏了身份核验、还把钱退到一张新卡上，过程上有两处违规。",
+    "[[human-in-the-loop|人]]的时间最宝贵，应该只花在自动[[verifier|检查器]]拿不准、又真正关键的那几步上。"
+   ],
+   "points_en": [
+    "Evaluation is a cycle, not a one-off exam: once live, record every run, pull out the failures, and turn them into new test items. The test set keeps growing, so it cannot be passed by memorizing. Supporting habits include refreshed benchmarks, post-launch [[monitoring|monitoring]] and ongoing red-teaming.",
+    "The slides' example: two agents both succeed about 60% of the time on one try, but on eight straight runs one stays near 60% while the other falls to zero. So beyond the single-try score, look at stability across runs, behavior under rephrased requests or altered environments, and [[cost|cost]] and latency.",
+    "Uncommon breakdowns only surface with enough runs, so simulate thousands of times, then sort the failures into categories to see which traps dominate. That is [[error-analysis|error analysis]] at scale.",
+    "Grade the whole [[trajectory|trajectory]], not just the ending: in the slides' case the order did end up cancelled, a pass on outcome, but along the way the agent skipped identity verification and refunded to a fresh card, two process violations.",
+    "[[human-in-the-loop|Human]] attention is the most precious input, so spend it only on the few critical steps the automatic [[verifier|checker]] cannot call with confidence."
+   ]
+  },
+  {
+   "title_zh": "支柱二：让信任有据可依，自主权要“挣”来",
+   "title_en": "Pillar two: evidence-based trust and earned autonomy",
+   "pages": [
+    21,
+    25
+   ],
+   "points_zh": [
+    "我们信任人，靠的是过往表现、资质和问责；信任软件，靠的是测试、[[code-review|代码评审]]和 [[ci|持续集成]]。到了 Agent，这一栏还是空的。",
+    "第一招是附上证据：只交一个补丁，审的人只能通读或自己重做；如果同时交上跑过的测试、[[citation|引用]]出处和每处改动的理由，审的人核对证据就够了。",
+    "第二招是指路：幻灯片的退款函数里，Agent 主动把一行删数据库记录的代码标成“没把握”，让[[code-review|评审者]]把精力集中在那里。",
+    "第三招是逐步放权：像自动驾驶分级那样，从只给建议，到先问再做高风险步骤，最后才在某一类任务上完全独立。好的 Agent 也知道什么时候该停下来问，这对应[[autonomy|自主程度]]和[[permission|权限]]的设计。",
+    "讲者的结论：评测一路从靠人核对走向自动化，眼下的挑战是让核对能力赶上 Agent 的能力；他认为空着的第五级，可能就由上面这些做法组合而成。"
+   ],
+   "points_en": [
+    "We trust people based on their history, qualifications and accountability, and software based on tests, [[code-review|code review]] and [[ci|continuous integration]]. For agents, that column is still blank.",
+    "Tactic one is attaching evidence: hand over only a patch and the reviewer must read it all or redo it; hand over the tests that ran, [[citation|citations]] and a reason for each change, and checking the evidence is enough.",
+    "Tactic two is pointing the way: in the slides' refund function, the agent marks one line that deletes database records as uncertain, so the [[code-review|reviewer]] focuses there.",
+    "Tactic three is gradual hand-off: like driving-automation levels, move from suggestions only, through acting but asking before risky steps, to full independence on one type of task. A good agent also knows when to stop and ask, which maps to [[autonomy|autonomy]] and [[permission|permission]] design.",
+    "The speaker's conclusion: evaluation has shifted from human checking toward automation, and the present challenge is getting checking to keep pace with agents; he suggests the empty fifth step may be built from the practices above."
+   ]
+  }
+ ],
+ "key_terms": [
+  "trust",
+  "verifier",
+  "benchmark",
+  "pass-at-k",
+  "tau-bench",
+  "swe-bench",
+  "autonomy",
+  "error-analysis",
+  "monitoring",
+  "contamination"
+ ],
+ "check_zh": [
+  "讲清楚 pass@1 和 pass^k 的区别。为什么两个单次成功率相同的 Agent，在真实工作中可能一个能用、一个不能用？",
+  "按“验证梯子”，一个靠构建、测试和改动范围检查给编程 Agent 打分的自动评分器站在哪一级？它的典型盲区是什么，可以怎么补？",
+  "用“可靠性 × 好不好验证”的二乘二矩阵，给编程 Agent 常做的三类任务各归一个格子，并说明你会怎么设置 Agent 的自主权。"
+ ],
+ "check_en": [
+  "Explain the difference between pass@1 and pass^k. Why might two agents with the same single-try success rate differ so much in real work that only one is usable?",
+  "On the verification ladder, which rung does an automatic grader for coding agents (build, tests, scope checks) sit on? What is its typical blind spot, and how could it be covered?",
+  "Using the reliability-by-ease-of-verification two-by-two, place three common kinds of coding-agent tasks in the grid and say how much autonomy you would give the agent for each."
+ ],
+ "watch_zh": "最值得暂停的是第 11–12 页（pass^k 与梯子总览）和第 18–24 页（可靠性指标、轨迹打分、证据与放权），几乎可以直接搬进 Agent 评测设计。第 4–7 页的评测史如果熟悉可以快进，第 13 页的基准清单扫一眼即可。",
+ "watch_en": "Pause on pages 11–12 (pass^k and the ladder overview) and 18–24 (reliability metrics, trajectory scoring, evidence and earned autonomy), which you can lift almost directly into an agent eval design. Skim the evaluation history on pages 4–7 if it is familiar, and just glance at the benchmark list on page 13."
+}

@@ -1,0 +1,223 @@
+{
+ "code": "2a",
+ "tldr_zh": "Agent 每多走一步，历史就更长，而每次调用都要把整段历史重新喂给模型，所以累计输入大约按平方增长。这节课从两个问题入手：模型能不能真正用上很长的上下文（架构、位置编码、训练），系统付不付得起（推理、KV 缓存、提示缓存）。最后讲上下文压缩：保留目标、约束和最近进展，并用“压缩后还能不能接着干对”来评测。",
+ "tldr_en": "Every agent step makes the history longer, and each call re-reads all of it, so cumulative input grows roughly quadratically. The lecture splits the problem in two: can the model actually use a long context (architecture, position encoding, training), and can the system afford it (inference, KV cache, prompt caching)? It ends with compaction: keep the goal, constraints and recent progress, and evaluate by whether the agent still continues correctly afterwards.",
+ "why_zh": "编程 Agent 里常见的“上下文快满了、自动压缩后忘了约束”，以及账单里的缓存命中，都在这节课里有解释。压缩策略和 AGENTS.md、系统提示词的写法（前缀是否稳定）会直接影响成功率和成本，评测或调优 Agent 时值得当成变量来测。",
+ "why_en": "The familiar “context almost full, then it forgot a constraint after auto-compaction” moment in coding agents, and the cache-hit lines on an API bill, are both explained here. The compaction policy and how AGENTS.md and system prompts are written (whether the prefix stays stable) directly affect success rate and cost, so they are worth testing as variables when evaluating or tuning an agent.",
+ "sections": [
+  {
+   "title_zh": "Agent 的上下文为什么越滚越大",
+   "title_en": "Why agent context keeps growing",
+   "pages": [
+    2,
+    5
+   ],
+   "points_zh": [
+    "每次调用模型，输入都是“固定开头（[[system-prompt|系统提示词]]和[[tool-schema|工具定义]]）+ 到目前为止的全部历史”。历史线性变长，但每次都要重读一遍，所以累计读入的 [[token|Token]] 大约按平方增长。幻灯片的例子里，5 次调用累计就到了约 80K。",
+    "在 1,500 个 [[openhands|OpenHands]] 会话里，平均每个会话约 7.8 万 Token。占比最大的是[[tool-call|工具结果]]（约 37%），其次是系统提示和工具定义（约 23%）以及工具调用本身（约 20%）。",
+    "换句话说，把上下文塞满的主要是 Agent 读到的东西（文件内容、命令输出），而不是你写的需求。这也是为什么[[context-management|上下文管理]]是 Agent 的核心能力。",
+    "长上下文有两个难题。一是容量：模型能不能在长长的[[context-window|上下文窗口]]里找到并用上需要的证据？二是效率：[[cost|成本]]和延迟扛不扛得住？前者靠架构和训练，后者靠[[inference|推理]]优化、缓存和[[compaction|压缩]]。"
+   ],
+   "points_en": [
+    "Each model call takes a fixed prefix (the [[system-prompt|system prompt]] and [[tool-schema|tool definitions]]) plus all history so far. History grows linearly but is re-read every time, so cumulative input [[token|tokens]] grow roughly quadratically. In the slide's example, five calls already add up to about 80K.",
+    "Across 1,500 [[openhands|OpenHands]] sessions, the mean was about 78K tokens per session. The biggest share was [[tool-call|tool results]] (about 37%), followed by system prompt plus tool definitions (about 23%) and the tool calls themselves (about 20%).",
+    "In other words, what fills the context is mostly what the agent reads (file contents, command output), not what you asked. That is why [[context-management|context management]] is a core agent capability.",
+    "Long context poses two problems. Capacity: can the model find and use the evidence it needs inside a long [[context-window|context window]]? Efficiency: is it affordable to run, in [[cost|cost]] and latency? The first depends on architecture and training, the second on [[inference|inference]] tricks, caching and [[compaction|compaction]]."
+   ]
+  },
+  {
+   "title_zh": "推理怎么跑：预填充、解码与 KV 缓存",
+   "title_en": "How inference runs: prefill, decode and the KV cache",
+   "pages": [
+    6,
+    11
+   ],
+   "points_zh": [
+    "[[inference|推理]]分两段。预填充：一次性读完整个提示，计算量大，提示越长等得越久。解码：一次只吐一个新 Token，一步接一步，瓶颈在显存读写速度。",
+    "[[kv-cache|KV 缓存]]是每个请求的“读书笔记”：预填充时把每个位置算好的中间结果存起来，解码时每一步只需要追加一条新笔记，而不用把整本书重读一遍。",
+    "两个常用指标：首字延迟（从请求到第一个 Token）和字间延迟（两个输出 Token 之间的间隔）。费用一般按普通输入、缓存输入、输出三类 Token 分别计价。",
+    "[[attention|注意力机制]]回顾：每个位置都和它之前的所有位置两两比较，决定该“看”谁。这种两两比较让长度翻倍、计算量大约翻四倍。",
+    "“标称上下文”和“实际可用上下文”不是一回事。第 11 页引用了经典的[[lost-in-middle|大海捞针测试]]图（无文字）：信息放在长文中间时，模型可能找不到。"
+   ],
+   "points_en": [
+    "[[inference|Inference]] has two phases. Prefill reads the whole prompt at once; it is compute-heavy and gets slower as the prompt grows. Decode emits one token per step, sequentially, and is limited by memory bandwidth.",
+    "The [[kv-cache|KV cache]] is each request's set of reading notes: prefill stores the computed intermediate results for every position, and each decode step only appends one new note instead of rereading the whole book.",
+    "Two common metrics: time to first token, and time per output token (the gap between tokens). Pricing usually splits tokens into regular input, cached input and output.",
+    "[[attention|Attention]] refresher: each position compares itself with every earlier position to decide what to look at. These pairwise comparisons mean doubling the length roughly quadruples the work.",
+    "Advertised context and usable context are different things. Page 11 shows the classic [[lost-in-middle|needle-in-a-haystack]] chart (no text): a fact buried in the middle of a long input can be missed."
+   ]
+  },
+  {
+   "title_zh": "长上下文架构：局部为主，定期看全局",
+   "title_en": "Long-context architectures: mostly local, periodically global",
+   "pages": [
+    12,
+    18
+   ],
+   "points_zh": [
+    "标准[[attention|注意力]]是全局的：每个 Token 都和全部历史比较，成本随长度平方增长。局部计算只看附近固定数量的 Token，成本变成随长度线性增长。",
+    "混合架构的思路：连续几层便宜的局部计算，再插一层完整的全局检索，循环往复。像读长篇小说时大部分时间只记最近几页，隔一阵回头翻一下全书。",
+    "幻灯片列出几款较新的模型（如 [[qwen|Qwen]] 的 Flash-Next、Kimi K3、Nemotron 3 Ultra、[[deepseek|DeepSeek]] V4 等），局部层和全局层的比例大多在 3:1 到 5:1 之间。具体配置以幻灯片表格为准。",
+    "幻灯片把各种技巧归成四类：只看最近一段（滑动窗口）；把历史折叠进一个固定大小的状态（[[linear-attention|线性注意力]]和循环模型）；只挑一部分来看（稀疏注意力）；把缓存压小（KV 压缩）。",
+    "滑动窗口：每个 Token 只看最近 w 个位置，成本从平方降到线性；代价是这一层无法直接看到很远的内容，需要靠全局层补上。"
+   ],
+   "points_en": [
+    "Standard [[attention|attention]] is global: every token compares against the full history, so cost grows with the square of length. Local computation looks only at a fixed number of nearby tokens, so cost grows linearly.",
+    "Hybrid architectures stack several cheap local layers, then one full global retrieval layer, and repeat. Like reading a long novel while mostly remembering the last few pages, and flipping back through the whole book now and then.",
+    "The slide lists several recent models (such as a [[qwen|Qwen]] Flash-Next model, Kimi K3, Nemotron 3 Ultra and [[deepseek|DeepSeek]] V4) whose local-to-global layer ratios mostly fall between 3:1 and 5:1. See the slide table for exact configurations.",
+    "The slides group the tricks into four families: attend only to a recent window; fold history into a fixed-size running state ([[linear-attention|linear attention]] and recurrent models); attend to a chosen subset (sparse attention); and shrink what gets cached (KV compression).",
+    "Sliding window: each token sees only the last w positions, so cost drops from quadratic to linear. The price is that this layer cannot see far back directly, so global layers have to fill the gap."
+   ]
+  },
+  {
+   "title_zh": "线性注意力家族、稀疏注意力与 KV 压缩",
+   "title_en": "The linear attention family, sparse attention and KV compression",
+   "pages": [
+    19,
+    25
+   ],
+   "points_zh": [
+    "普通 softmax 注意力保留每一条历史，用 [[kv-cache|KV 缓存]]存着，越长越大。[[linear-attention|线性注意力]]改成一块固定大小的“记忆板”，每来一个 Token 就往上叠写一笔，所以内存不随长度增长。缺点是旧内容只会被覆盖、混在一起，从不主动擦除。",
+    "DeltaNet 改进了写法：先用记忆板预测这个 Token 对应的值，只把“预测错了多少”写进去，像改错本一样只修正错的部分。Gated DeltaNet 再加一个整体“遗忘”开关；Kimi Delta Attention 让每个特征通道有各自的遗忘速度。",
+    "比喻的局限：记忆板容量固定，放不下所有细节，所以这类模型通常要和全局注意力层混合使用。",
+    "稀疏注意力只挑一部分历史来看。固定模式（局部窗口 + 几个全局位置）成本可预测但不会随问题变化；按内容挑选（选 top-K）更灵活，但挑错了就会漏掉关键信息。",
+    "KV 压缩（如 DeepSeek-V2 的 MLA）把每个位置的缓存压成一个更小的隐向量，用的时候再还原，从而省显存。第 19–25 页公式很多，理解“存什么、忘什么”的直觉就够了。"
+   ],
+   "points_en": [
+    "Ordinary softmax attention keeps every past entry in the [[kv-cache|KV cache]], which grows with length. [[linear-attention|Linear attention]] replaces it with a fixed-size memory board that each new token writes onto, so memory does not grow. The downside: old content just gets overwritten and blended, never deliberately erased.",
+    "DeltaNet changes the write: it first asks the board what value it predicts for this token, then writes only the prediction error, like a corrections notebook. Gated DeltaNet adds a global forget switch; Kimi Delta Attention gives each feature channel its own forgetting speed.",
+    "Where the analogy breaks: the board has fixed capacity and cannot hold every detail, so these models are usually mixed with global attention layers.",
+    "Sparse attention looks at only part of the history. A fixed pattern (local window plus a few global positions) has predictable cost but cannot adapt to the query; content-based selection (top-K) adapts, but a bad pick drops crucial evidence.",
+    "KV compression (such as MLA in DeepSeek-V2) squeezes each position's cache into a smaller latent vector and reconstructs it when needed, saving memory. Pages 19–25 are formula-heavy; the intuition of what gets stored and what gets forgotten is enough."
+   ]
+  },
+  {
+   "title_zh": "训练长上下文模型：位置编码与数据",
+   "title_en": "Training long-context models: positions and data",
+   "pages": [
+    26,
+    36
+   ],
+   "points_zh": [
+    "常见做法是由短到长：先用大量短文本（几千 Token）做[[pretraining|预训练]]，再用长文档继续训练，最后用任务轨迹和合成课程适应 128K 以上。",
+    "模型需要知道每个 Token 的位置。早期做法是给每个位置加一个固定向量；[[rope|RoPE]] 则把查询和键“旋转”一个角度，让注意力分数只取决于两个词的相对距离。还有的模型干脆不加位置编码（NoPE），让顺序从因果结构或循环计算中自然体现。",
+    "要把训练时的长度扩展到更长，可以做位置插值：把新位置“压缩”回训练时见过的角度范围。YaRN 更细致：长波长的维度插值，短波长的维度保留局部区分，并调整注意力温度。",
+    "数据上，共同配方是：连贯的长文本（书、代码仓库）+ 答案依赖远处证据的任务 + 逐步加长。[[trajectory|Agent 轨迹]]能教模型长程恢复、状态跟踪和工具使用；[[synthetic-data|合成任务]]可以把证据和干扰项放在设计好的位置。",
+    "超长序列一张卡放不下时，用上下文并行把序列切开分到多张 [[gpu|GPU]] 上，结果是精确的而不是近似。各模型的具体训练长度见第 33、35 页表格。"
+   ],
+   "points_en": [
+    "The usual recipe goes short to long: [[pretraining|pretrain]] on abundant short text (a few thousand tokens), continue on long documents, then adapt to 128K+ with task traces and synthetic curricula.",
+    "The model needs to know each token's position. Early methods added a fixed vector per position; [[rope|RoPE]] rotates queries and keys by an angle so the attention score depends only on relative distance. Some models drop position encoding entirely (NoPE) and let order emerge from causal structure or recurrence.",
+    "To stretch beyond the trained length, position interpolation squeezes new positions back into the angle range seen in training. YaRN is finer-grained: it interpolates long-wavelength dimensions, keeps short-wavelength ones sharp for local detail, and adjusts attention temperature.",
+    "On data, the models on the slide converge on a similar mix: naturally long, coherent material (books, repositories), tasks that can only be solved by finding evidence far away, and lengths that grow step by step. [[trajectory|Agent trajectories]] show the model how to bounce back over [[long-horizon|long tasks]], keep track of where it is, and use tools; [[synthetic-data|synthetic tasks]] place evidence and distractors at chosen positions.",
+    "When a sequence is too long for one device, context parallelism splits it across several [[gpu|GPUs]], and the result is exact, not approximate. Each model's training lengths are in the tables on pages 33 and 35."
+   ]
+  },
+  {
+   "title_zh": "提示缓存与 KV 复用：省的是钱和时间",
+   "title_en": "Prompt and KV caching: saving money and time",
+   "pages": [
+    37,
+    40
+   ],
+   "points_zh": [
+    "在 [[agent-loop|Agent 循环]]里，第 N 次调用的开头和第 N−1 次完全一样，只是末尾多了新的[[tool-call|工具结果]]。所以前面那一大段的 [[kv-cache|KV 缓存]]可以直接复用，只需预填充新增的部分，可复用的前缀越滚越长。",
+    "研究显示，加载缓存好的注意力状态通常比重新计算便宜，具体转折点取决于硬件。幻灯片也提醒：真实计算成本和服务商标价是两回事。",
+    "价格上，缓存命中的输入普遍只有普通输入的一小部分，幻灯片表格里大约是十分之一左右（2026 年 8 月的报价，各家不同）。注意“缓存命中”和“写入缓存”可能分开计费。",
+    "比喻：像去图书馆借书，前面几章大家都看过并做了笔记，你直接拿笔记看，只需要读新的一章。但缓存只省了重算，模型“看到”的历史长度一点没少。"
+   ],
+   "points_en": [
+    "In the [[agent-loop|agent loop]], call N starts exactly like call N−1, just with new [[tool-call|tool results]] at the end. So the [[kv-cache|KV cache]] for that long shared prefix can be reused, only the new part needs prefill, and the reusable prefix keeps growing.",
+    "Research shows loading cached attention state is usually cheaper than recomputing it, with the crossover depending on hardware. The slide also notes that physical cost and provider price are different quantities.",
+    "On price, cached input is generally a small fraction of regular input, roughly a tenth in the slide's table (prices checked August 2026, varying by provider). Note that cache hits and cache writes may be billed separately.",
+    "Analogy: in a library, earlier chapters already have shared notes, so you read the notes and only study the new chapter. But caching saves recomputation only; the history the model sees is not any shorter."
+   ]
+  },
+  {
+   "title_zh": "服务端的缓存管理与缓存友好的提示词",
+   "title_en": "Server-side cache management and cache-friendly prompts",
+   "pages": [
+    41,
+    44
+   ],
+   "points_zh": [
+    "分页式 KV 分配（[[sglang|vLLM]] 的思路）把缓存切成小块按需分配，像操作系统管理内存页一样，减少浪费。第 41 页是图，细节看视频。",
+    "RadixAttention（[[sglang|SGLang]]）把各请求的前缀组织成一棵树：新请求先找最长的公共前缀复用，有分叉就拆开共享，内存紧张时淘汰最久没用的叶子。",
+    "多台服务器时，缓存感知的路由会在“哪台机器已有最长匹配前缀”和“哪台排队最短”之间权衡，决定把请求发给谁。",
+    "对写提示词的人最实用的建议：让开头保持稳定（指令、工具、示例），把变化的内容（新用户输入、[[observation|观察]]）追加在后面；避免无谓的变动，比如在开头插时间戳或调换工具顺序；并实际测量缓存命中率和首字延迟。",
+    "实践提示：[[agents-md|AGENTS.md]] 和[[system-prompt|系统提示词]]如果频繁改动或里面有动态内容，会让缓存失效，成本和延迟都会上去。"
+   ],
+   "points_en": [
+    "Paged KV allocation (the idea behind [[sglang|vLLM]]) splits the cache into small blocks allocated on demand, like an operating system's memory pages, reducing waste. Page 41 is a figure; see the video.",
+    "RadixAttention ([[sglang|SGLang]]) organizes request prefixes as a tree: a new request reuses the longest shared prefix, branches split to share the common part, and the least recently used leaf is evicted when memory is tight.",
+    "With many servers, cache-aware routing weighs which machine already has the longest matching prefix against which has the shortest queue.",
+    "The most practical advice for prompt writers: keep the start stable (instructions, tools, examples), append changing content (new user turns, [[observation|observations]]) at the end, avoid needless churn like timestamps up front or reordered tool lists, and actually measure cache hits and time to first token.",
+    "In practice: if an [[agents-md|AGENTS.md]] file or [[system-prompt|system prompt]] changes often or contains dynamic content, the cache breaks and both cost and latency go up."
+   ]
+  },
+  {
+   "title_zh": "上下文压缩：留下什么、丢掉什么",
+   "title_en": "Context compaction: what to keep, what to drop",
+   "pages": [
+    45,
+    49
+   ],
+   "points_zh": [
+    "[[compaction|压缩]]的例子：一段排查 CI 超时的历史（看日志、发现端口冲突、改成单进程后通过）被浓缩成几行：目标、原因、已验证的修法、证据文件路径、下一步。",
+    "可以把压缩看成“状态估计”：用有限的 Token 预算写出一份工作状态，使 Agent 之后的行为和看完整历史时尽量一样。三条要求：行为一致、长度有上限、能找回原始证据。",
+    "什么该怎么处理：目标和约束原样保留；决策、进度和各种 ID 编成检查点；最近一次尝试和新结果原样保留；大块证据（比如 2.4 万行日志）外置存档，只留关键几条和路径；重复和已被推翻的尝试直接丢掉。这和 [[memory|记忆]]系统（如 MemGPT）的“外置再检索”思路一致。",
+    "压缩策略要回答四个问题：什么时候触发（快到上限、溢出、手动）；压哪一段（保护开头、保留最近、在完整的轮次边界切）；换成什么（可读摘要、结构化检查点或全新上下文）；失败了怎么办（保留可搜索的原始历史、重试或重置）。幻灯片对比了 [[claude-code|Codex、OpenCode]]、[[openhands|OpenHands]] 等 [[harness|harness]] 的做法。"
+   ],
+   "points_en": [
+    "A [[compaction|compaction]] example: a history of debugging a CI timeout (read the log, find a port collision, switch to one worker, pass) becomes a few lines: goal, cause, verified fix, path to the evidence file, next step.",
+    "Think of compaction as state estimation: within a token budget, write a working state that makes the agent behave about as it would with the full history. Three requirements: behavioral fidelity, bounded size, and recoverable source evidence.",
+    "How to treat each piece: keep the goal and constraints verbatim; encode decisions, progress and IDs into a checkpoint; keep the latest attempt and fresh results verbatim; externalize bulky evidence (like a 24K-line log) to a store, keeping only key lines and a path; discard duplicates and superseded attempts. This matches the externalize-and-retrieve idea of [[memory|memory]] systems such as MemGPT.",
+    "A compaction policy answers four questions: when to trigger (near the limit, on overflow, manually); what to compress (protect the start, keep the recent tail, cut at whole-turn boundaries); what to replace it with (readable summary, structured checkpoint, or fresh context); and what to do on failure (keep searchable original history, retry or reset). The slide compares [[harness|harnesses]] such as [[claude-code|Codex, OpenCode]] and [[openhands|OpenHands]]."
+   ]
+  },
+  {
+   "title_zh": "反复压缩会漂移，以及怎么评测压缩",
+   "title_en": "Drift from repeated compaction, and how to evaluate it",
+   "pages": [
+    50,
+    54
+   ],
+   "points_zh": [
+    "反复压缩会层层失真：原话“用 CUDA 12.4”，第一次摘要成“12.x”，第二次变成“较新版本”，第三次干脆没了。每次摘要都建立在上一次摘要之上，就像传话游戏。",
+    "对策：关键锚点原样复制、保留最近的原文、需要时回到原始证据去查。",
+    "评测方法是“续跑”：先在历史里埋下约束、决策和文件，再用线上同样的策略压缩，然后看 Agent 接下来做得对不对。指标包括状态回忆、任务[[success-rate|成功率]]、效率（Token、延迟、[[cost|成本]]）和多次压缩后的稳定性。",
+    "贯穿整节课的一条线：让历史“存得下、算得起”，不等于让它“用得上”。无论是新架构、缓存还是压缩器，最终都要看 Agent 之后还能不能做对，这是一个[[evaluation|评测]]问题。"
+   ],
+   "points_en": [
+    "Repeated compaction distorts step by step: “use CUDA 12.4” becomes “12.x”, then “a recent version”, then disappears. Each summary builds on the previous summary, like a game of telephone.",
+    "Countermeasures: copy key anchors exactly, keep the recent tail verbatim, and go back to source evidence when needed.",
+    "Evaluate by continuation: plant constraints, decisions and files in a history, compact it with the production policy, then check whether the agent's later actions are right. Metrics include state recall, task [[success-rate|success rate]], efficiency (tokens, latency, [[cost|cost]]) and stability across repeated compactions.",
+    "The thread through the whole lecture: making history cheaper to store or serve is not the same as making it useful. Judge any long-context trick, whether a new architecture, a cache or a compactor, by whether the agent still acts correctly afterwards, which is an [[evaluation|evaluation]] question."
+   ]
+  }
+ ],
+ "key_terms": [
+  "context-management",
+  "compaction",
+  "kv-cache",
+  "context-window",
+  "attention",
+  "linear-attention",
+  "lost-in-middle",
+  "rope",
+  "inference",
+  "token"
+ ],
+ "check_zh": [
+  "为什么 Agent 的累计输入会按平方增长？提示缓存解决了其中哪一部分、没解决哪一部分？",
+  "如果要你设计一次上下文压缩，哪些内容必须原样保留、哪些可以外置、哪些可以丢？用一个真实编程任务的例子说明。",
+  "怎样设计一个“续跑”测试，来比较两种压缩策略（或两版 AGENTS.md）在同一批任务上谁更好？"
+ ],
+ "check_en": [
+  "Why does an agent's cumulative input grow quadratically? Which part does prompt caching fix, and which part does it not?",
+  "If you designed a compaction step, what must be kept verbatim, what can be externalized, and what can be dropped? Use an example from a real coding task.",
+  "How would you design a continuation test to compare two compaction policies (or two AGENTS.md versions) on the same set of tasks?"
+ ],
+ "watch_zh": "最值得暂停的是第 3–4 页（上下文为什么暴涨、主要被什么占满）、第 38–44 页（缓存怎么省钱、提示词怎么写才友好）和第 46–51 页（压缩示例、漂移和续跑评测）。第 19–25 页和第 28–32 页的公式推导可以快进，只记住每种方法“保留什么、牺牲什么”。",
+ "watch_en": "Pause on pages 3–4 (why context explodes and what fills it), 38–44 (how caching saves money and how to write cache-friendly prompts) and 46–51 (the compaction example, drift, and continuation evals). Skim the formula derivations on pages 19–25 and 28–32; just remember what each method keeps and what it gives up."
+}

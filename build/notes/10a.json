@@ -1,0 +1,225 @@
+{
+ "code": "10a",
+ "tldr_zh": "这节课由 Zora Wang 主讲，讨论 Agent 和人类工作的关系：Agent 在基准上表现亮眼，但在真实工作、与人协作、融入现有流程上仍然吃力，而且现有基准过度集中在编程和数学类职业。讲者拆解了让 Agent 胜任工作的三件套（任务、环境、评测）各自的做法和难点，最后指出光有能力不够，还要考虑交互、效率、安全、工作乐趣，以及劳动力市场会怎样变化。",
+ "tldr_en": "This lecture, given by Zora Wang, looks at agents and human work: agents shine on benchmarks but still struggle with real jobs, collaborating with people and fitting existing workflows, and today's benchmarks concentrate heavily on computer and math occupations. The speaker breaks down how tasks, environments and evaluation are built and where each falls short, then argues capability is not enough: interaction, efficiency, safety, the joy of work and labor-market shifts all matter.",
+ "why_zh": "很多团队都在给“自己的真实工作”建评测：任务来自真实提交，环境是隔离的仓库副本，评测靠自动打分器。这节课讲的“构念效度”“可验证 vs. 模糊任务”“评分细则会偏”，正是设计这类评测时最容易踩的坑。",
+ "why_en": "Many teams build evals from their own real work: tasks from real commits, isolated repo copies as the environment, an automatic grader for scoring. This lecture's points on construct validity, verifiable versus fuzzy tasks, and biased rubrics are exactly the traps such evals most often hit.",
+ "sections": [
+  {
+   "title_zh": "背景：用 Agent 干活的人越来越多",
+   "title_en": "Background: more people are putting agents to work",
+   "pages": [
+    2,
+    4
+   ],
+   "points_zh": [
+    "开头引用了 Anthropic 2025 年关于内部工作方式变化的报告，说明越来越多人用 [[agent|Agent]] 处理工作，这是讨论[[future-of-work|未来工作]]的起点。讲义只有标题，具体数据看视频。",
+    "第二个证据来自 METR：Agent 能完成的软件任务长度大约每 7 个月翻一番，也就是[[long-horizon|长程任务]]能力在快速增长。METR 的衡量方式是：在固定的[[success-rate|成功率]]下，Agent 能完成相当于人类多长时间的任务。",
+    "讲者随即指出，这种进步同时带来技术问题（比如[[evaluation|评测]]、[[safety|安全]]）和社会问题（比如就业），后面整节课都在展开这两条线。"
+   ],
+   "points_en": [
+    "The lecture opens with Anthropic's 2025 report on how work is changing internally, showing more people using [[agent|agents]] at work, the starting point for the [[future-of-work|future-of-work]] question. The slides carry only the title, so see the video for the data.",
+    "The second piece of evidence is from METR: the length of software tasks agents can complete roughly doubles every seven months, so [[long-horizon|long-horizon]] ability is growing fast. METR measures length as how long the task would take a human, at a fixed [[success-rate|success rate]] for the agent.",
+    "The speaker then notes that this progress creates problems on two fronts, engineering (such as [[evaluation|evaluation]] and [[safety|safety]]) and social (such as jobs), and the rest of the lecture follows both."
+   ]
+  },
+  {
+   "title_zh": "现实检验：Agent 能做什么、不能做什么",
+   "title_en": "Reality check: what agents can and cannot do",
+   "pages": [
+    5,
+    13
+   ],
+   "points_zh": [
+    "好的一面：Agent 在各种 [[benchmark|基准]]上分数很高，[[computer-use|电脑操作]]也越来越流畅。",
+    "不好的一面：在 Remote Labor Index 这类真实远程工作[[benchmark|基准]]上表现吃力；而且 [[agent|Agent]] 研发过度集中在“计算机与数学”类职业，这类职业只占美国就业的约 5%。",
+    "Agent 也不擅长和人协作：在 CollabSkill 这类人机协作评测上的排名，和纯自动评测的排名并不一致（讲义列出了 [[claude-code|Claude Code、Codex]]、Gemini CLI 的两组排名，具体顺序看视频）。这正是 [[human-agent|人机交互]]的问题。",
+    "MIT NANDA 的 2025 报告则指出 Agent 很难融入企业现有[[workflow|工作流程]]；Anthropic 的数据（讲义只有标题）也显示，人们只把一小部分工作交给 [[agent|Agent]]。",
+    "讲者还提出两个开放问题：怎样[[evaluation|衡量]]自动化才算公平？多高的[[success-rate|成功率]]才够用？社会对此的反应也很不一致。"
+   ],
+   "points_en": [
+    "The good news: agents score well on many [[benchmark|benchmarks]] and are getting smooth at [[computer-use|computer use]].",
+    "The bad news: they struggle on real remote-work tasks such as the Remote Labor Index [[benchmark|benchmark]], and [[agent|agent]] development is concentrated on computer and math occupations, which account for only about 5% of U.S. employment.",
+    "Agents also collaborate poorly with people: rankings on the human-agent CollabSkill evaluation do not match fully automatic rankings (the slide lists [[claude-code|Claude Code, Codex]] and Gemini CLI in two orders; see the video for which). This is a [[human-agent|human–agent interaction]] problem.",
+    "MIT NANDA's 2025 report finds agents hard to fit into existing business [[workflow|workflows]], and Anthropic's data (slide title only) shows people hand [[agent|agents]] only a small share of their work.",
+    "The speaker raises two open questions: what is a fair way to [[evaluation|measure]] automation, and what [[success-rate|success rate]] is good enough? Society's reactions are also mixed."
+   ]
+  },
+  {
+   "title_zh": "三件套之一：任务从哪里来",
+   "title_en": "Component one: where tasks come from",
+   "pages": [
+    14,
+    23
+   ],
+   "points_zh": [
+    "让 Agent 胜任工作有三个核心组件：[[environment|环境]]、任务、[[evaluation|评测]]。先说任务。",
+    "一种来源是美国职业数据库 O*NET，它把每个职业看成一组任务。有研究请平均有 14 年经验的行业专家，为 44 个职业（覆盖对 GDP 贡献最大的 9 个大类）标注了 220 个[[evaluation|评测]]任务，而 O*NET 里的职业有上千个。这就是从真实职业出发搭[[benchmark|基准]]。",
+    "O*NET 覆盖不到长尾工作，于是另一项研究雇了 358 名自由职业者，从 Upwork 的 64 个类别中的 23 个收集了 240 个项目（看起来就是前面提到的 Remote Labor Index [[benchmark|基准]]）。",
+    "还要考虑人想不想被自动化：人更愿意亲自打磨一篇立场文章，却不想清洗大量数据。JobBench 就是想让 Agent 的工作对齐人的意愿，这既是[[benchmark|基准]]设计问题，也是[[future-of-work|未来工作]]问题。",
+    "也可以自动收集真实操作记录（例如约 2.25 万条跨 Windows、Mac、Ubuntu 的[[computer-use|电脑操作]][[trajectory|轨迹]]），优点是不打扰人，缺点是有隐私顾虑、也难看出用户意图；或者让 Agent 自己在网页里探索、出题再解题，用来生成训练用的[[synthetic-data|合成数据]]。"
+   ],
+   "points_en": [
+    "Making agents capable at work rests on three components: [[environment|environment]], task and [[evaluation|evaluation]]. Tasks come first.",
+    "One source is O*NET, the U.S. occupation database, which treats each job as a set of tasks. One study hired industry experts averaging 14 years of experience to annotate 220 [[evaluation|evaluation]] tasks across 44 jobs in the 9 sectors contributing most to GDP, while O*NET lists thousands of jobs. This is building a [[benchmark|benchmark]] from real occupations.",
+    "O*NET misses long-tail work, so another study hired 358 freelancers to source 240 projects covering 23 of 64 Upwork categories (apparently the Remote Labor Index [[benchmark|benchmark]] mentioned earlier).",
+    "It also matters whether people want a task automated: people would rather polish a position piece themselves but happily hand off cleaning large datasets. JobBench aims to align agent work with what people want, which is as much a [[future-of-work|future-of-work]] question as a [[benchmark|benchmark]] one.",
+    "Tasks can also be harvested from real activity logs (for example about 22.5K [[computer-use|computer-use]] [[trajectory|traces]] across Windows, Mac and Ubuntu), which is non-intrusive but raises privacy concerns and hides user intent; or agents can explore websites, invent tasks and solve them to produce [[synthetic-data|synthetic training data]]."
+   ]
+  },
+  {
+   "title_zh": "构念效度：基准测的是你想测的东西吗",
+   "title_en": "Construct validity: does the benchmark measure what you care about",
+   "pages": [
+    24,
+    25
+   ],
+   "points_zh": [
+    "构念效度指的是：一个 [[benchmark|基准]]分数，能在多大程度上支持你对目标能力下的结论。这是设计任何[[evaluation|评测]]时首先要问的问题。",
+    "很多[[benchmark|基准]]在这点上站不住。比如它们大多集中在只占 5% 就业的编程和数学类工作，分数却很容易被解读成对[[future-of-work|整体工作]]的判断。",
+    "类比：用百米成绩去评判一个人适不适合当马拉松选手。[[success-rate|分数]]是真实的，但推出的结论不成立；补救办法是让考题更像真实工作（[[static-vs-e2e|端到端]]任务，而不是孤立的小练习）。",
+    "实践启示：如果任务集只挑了容易自动判分的那类，得出的“这套配置更好”可能只适用于那一类任务，[[evaluation|评测]]设计时就要想清楚想推出什么结论。"
+   ],
+   "points_en": [
+    "Construct validity is how far a [[benchmark|benchmark]] score actually supports the claims you want to make about the target ability. It is the first question to ask of any [[evaluation|eval]].",
+    "Many [[benchmark|benchmarks]] fall short here: most focus on coding and math work, about 5% of employment, yet their scores are easily read as claims about [[future-of-work|work in general]].",
+    "Analogy: judging someone's marathon potential from their 100-meter time. The [[success-rate|score]] is real, but the conclusion does not follow; the fix is to make the test look like the real work ([[static-vs-e2e|end-to-end]] tasks rather than isolated drills).",
+    "In practice: if a task set contains only the easy-to-grade kind, a finding that a setup is better may only hold for that kind. Decide what claim you want before designing the [[evaluation|eval]]."
+   ]
+  },
+  {
+   "title_zh": "三件套之二：搭建环境",
+   "title_en": "Component two: building environments",
+   "pages": [
+    26,
+    32
+   ],
+   "points_zh": [
+    "为了可复现，常见做法是手动部署目标软件的开源版本，让 Agent 在这个[[environment|环境]]里操作，比如 [[webarena|WebArena]] 和 TheAgentCompany。",
+    "也可以自动化：按对 GDP 的贡献挑选软件，再让[[coding-agent|编程 Agent]]自动下载部署，把更多软件变成[[env-gym|训练环境]]。",
+    "环境里还得有数据。一种是抓取真实数据，比如把 GitHub 数据灌进自建的代码托管服务；另一种是[[synthetic-data|合成]]（讲义把这条路线归于 Gym-Anything）。好数据要真实（像真人的工作）、多样（覆盖不同职业）、够难（[[long-horizon|长程]]、带干扰信息）。",
+    "还有一类以文件为中心的环境：直接在目录里准备好数据文件和所需的库。从某次真实提交检出代码、让 Agent 重做这次改动的回放评测，就属于这一类 [[env-gym|环境]]。",
+    "难点有两个：很多行业软件不开源，[[environment|环境]]搭不出来；真实数据难以拿到，[[benchmark|基准]]就不够真实。讲义这两页只有标题，具体例子看视频。"
+   ],
+   "points_en": [
+    "For reproducibility, a common approach is to deploy open-source versions of the target software by hand and let the agent work inside that [[environment|environment]], as in [[webarena|WebArena]] and TheAgentCompany.",
+    "This can be automated: pick software by its GDP contribution and have a [[coding-agent|coding agent]] download and deploy it, turning more software into [[env-gym|training environments]].",
+    "The environment also needs data: scrape real data, such as pouring GitHub data into a self-hosted code-hosting service, or [[synthetic-data|synthesize]] it (the slide credits this route to Gym-Anything). Good data is realistic (like real workers' activities), diverse (many occupations) and difficult ([[long-horizon|long-horizon]], with distracting information).",
+    "Another kind is file-centric: prepare data files and required libraries directly in a directory. A replay eval that checks out a repo at a real commit and asks the agent to redo that change is this kind of [[env-gym|environment]].",
+    "Two hard problems remain: much industry software is not open source, so the [[environment|environment]] cannot be rebuilt, and realistic data is hard to get, which limits how real a [[benchmark|benchmark]] can be. Those slides carry only titles, so see the video for examples."
+   ]
+  },
+  {
+   "title_zh": "三件套之三：评测，从可验证到模糊",
+   "title_en": "Component three: evaluation, from verifiable to fuzzy",
+   "pages": [
+    33,
+    41
+   ],
+   "points_zh": [
+    "人类工作可以排成一条光谱：一端是可验证的（修 GitHub issue，像 [[swe-bench|SWE-bench]]），中间是数据清洗与分析，另一端是模糊的（室内设计）。大部分人类工作偏向模糊那一侧，[[evaluation|评测]]也就难在这里。",
+    "可验证任务可以直接执行检查（程序化的[[verifier|验证器]]），比如跑[[unit-test|测试]]；但开放式任务只能做基于规则的检查，测不出高层次的语义质量。",
+    "于是用人类专家写的 [[rubric|评分细则]]，再让 [[llm-judge|LLM 评委]]逐条打分（真实的细则比示例长得多）。",
+    "也可以让 [[llm|LLM]] 生成[[rubric|细则]]，但需要精心写[[prompt|提示词]]、覆盖多个维度，并做人工验证。",
+    "更进一步是“会进化的细则”（主要用于训练）：对比 Agent 的多次 [[rollout|rollout]] 生成更难的细则，持续给出新的学习信号，这就是 [[rler|RLER]] 和 [[dr-tulu|DR Tulu]] 的思路；也有研究把人机交互中的信号转成可打分的细则。"
+   ],
+   "points_en": [
+    "Human work sits on a spectrum: verifiable at one end (solving a GitHub issue, as in [[swe-bench|SWE-bench]]), data cleaning and analysis in the middle, fuzzy at the other end (interior design). Most human work leans fuzzy, which is exactly where [[evaluation|evaluation]] gets hard.",
+    "Verifiable tasks can be checked by execution (a programmatic [[verifier|verifier]]), such as running [[unit-test|tests]]; open-ended tasks allow only rule-based checks, which cannot capture higher-level meaning.",
+    "So human experts write a [[rubric|rubric]] and an [[llm-judge|LLM judge]] scores against it item by item (real rubrics are much longer than the example).",
+    "[[llm|LLMs]] can also generate [[rubric|rubrics]], but this needs careful [[prompt|prompting]], multi-faceted coverage and manual validation.",
+    "Going further, evolving rubrics (mostly for training) contrast an agent's [[rollout|rollouts]] to write harder criteria and keep supplying new learning signals, the idea behind [[rler|RLER]] and [[dr-tulu|DR Tulu]]; other work converts signals from [[human-agent|human–agent interaction]] into criteria that can be scored."
+   ]
+  },
+  {
+   "title_zh": "评测的难处：评委有偏、细则难全、基准会过时",
+   "title_en": "Evaluation pitfalls: biased judges, imperfect rubrics, stale benchmarks",
+   "pages": [
+    42,
+    45
+   ],
+   "points_zh": [
+    "[[llm-judge|LLM 评委]]能规模化，但有偏见（参考文献里提到对自己产出的偏好），还有输出随机、看图判断差等问题。",
+    "完美的 [[rubric|评分细则]]很难写出来，而且细则往往因模型、因用户而异，[[llm-judge|LLM 评委]]也会继承这些缺口。",
+    "基于[[benchmark|基准]]的评测又贵又在变：讲义引用了 2026 年一篇说 [[swe-bench|SWE-bench]] Verified 已不再能衡量前沿编程能力的文章。",
+    "静态[[benchmark|基准]]会被[[contamination|污染]]、也会饱和，LiveCodeBench 用持续更新的题目来应对。",
+    "实践启示：来自私有仓库的任务天然不容易被[[contamination|污染]]；但要警惕[[llm-judge|评委模型]]和被测模型来自同一家时的自我偏好。"
+   ],
+   "points_en": [
+    "[[llm-judge|LLM judges]] scale but are biased (the references mention self-preference), and they also give random outputs and judge visuals poorly.",
+    "A perfect [[rubric|rubric]] is hard to write, and rubrics tend to be specific to a model or a user, and an [[llm-judge|LLM judge]] inherits those gaps.",
+    "[[benchmark|Benchmark]]-based evaluation costs a lot and keeps shifting under you: the slides cite a 2026 post arguing that [[swe-bench|SWE-bench]] Verified has stopped tracking what top coding models can do.",
+    "Static [[benchmark|benchmarks]] get [[contamination|contaminated]] and saturate; LiveCodeBench responds with continually refreshed problems.",
+    "In practice: tasks drawn from private repos resist [[contamination|contamination]] naturally, but watch for self-preference when the [[llm-judge|judge model]] and the tested model come from the same vendor."
+   ]
+  },
+  {
+   "title_zh": "光有能力还不够",
+   "title_en": "Capability is not enough",
+   "pages": [
+    46,
+    53
+   ],
+   "points_zh": [
+    "人与 Agent 有多种交互模式。好的设计应让用户在任务执行中途也能控制和纠偏（参考文献中的 CowPilot 属于此类），这是 [[human-in-the-loop|人在回路中]]的具体做法。",
+    "更进一步，可以训练 Agent 识别用户当前想怎么交互，并意识到自己该有多大[[autonomy|自主程度]]，自动调整。",
+    "Agent 可能非常低效，尤其是[[multi-agent|多智能体]]系统存在大量重复劳动，[[cost|成本]]会被放大。",
+    "隐私、[[safety|安全]]等问题很多需要在真实使用中才能发现，靠静态[[benchmark|基准]]测不全，尽管安全基准的数量已翻了一倍多。",
+    "还有一个容易被忽视的问题：Agent 可能把人在工作中真正享受的那部分也自动化掉了，所以[[ux-agent|产品设计]]应更多考虑增强人，而不是取代人看重的部分（[[human-agent|人机协作]]）。"
+   ],
+   "points_en": [
+    "People and agents interact in many modes. Good design lets users control and steer during execution (CowPilot in the references is one example), a concrete form of [[human-in-the-loop|human in the loop]].",
+    "Going further, agents can be trained to recognize how a user wants to interact and to be aware of their own [[autonomy|autonomy level]], adjusting automatically.",
+    "Agents can be very inefficient; [[multi-agent|multi-agent]] systems in particular show heavy redundancy, which multiplies [[cost|cost]].",
+    "Many privacy and [[safety|safety]] issues only surface in real use, so static [[benchmark|benchmarks]] cannot cover them, even though safety benchmarks have more than doubled in number.",
+    "An easily missed issue: agents may automate away the parts of work people actually enjoy, so [[ux-agent|agent design]] should aim to augment people rather than replace what they value ([[human-agent|human–agent]] collaboration)."
+   ]
+  },
+  {
+   "title_zh": "Agent 与未来的工作",
+   "title_en": "Agents and the future of work",
+   "pages": [
+    54,
+    62
+   ],
+   "points_zh": [
+    "关于[[future-of-work|未来工作]]：一项早期研究估计，约 80% 的美国劳动者至少有 10% 的工作任务会受到 [[llm|LLM]] 影响，受影响最大的是写作和编程，高收入职业（如翻译、税务顾问、网页设计师）的暴露度可能更高。",
+    "但自动化不只是替代：人在 46% 的职业任务上表达了希望被自动化的意愿，而且很多高意愿任务恰恰是 AI 研发投入很少的地方，[[agent|Agent]] 研究和真实需求之间存在错位。",
+    "经济学研究（Acemoglu 与 Restrepo）指出，人类工作不是一个固定的总量，技术在淘汰旧任务的同时也会创造新任务。比如监督和[[evaluation|评测]] [[agent|Agent]] 可能就是新任务之一（这个例子是笔记的推测，不是讲义内容）。",
+    "工作会变：一些任务被自动化，相关技能贬值；人需要适应，动机和判断力会更重要。讲义引用的研究显示，AI 暴露度高的岗位上，职场新人可能受冲击更大。",
+    "最后一页只有标题，大意是工作本身也是人训练和学习的一部分。一种可能的理解是：全部交给 [[agent|Agent]] 会让新人失去练手的机会。讲者的具体论点请以视频为准。"
+   ],
+   "points_en": [
+    "On the [[future-of-work|future of work]]: an early study estimated that roughly 80% of U.S. workers might see 10% or more of their tasks touched by [[llm|LLMs]], mostly writing and programming, with higher-income jobs (translators, tax consultants, web designers) possibly more exposed.",
+    "But automation is not only replacement: workers expressed a desire for automation in 46% of occupational tasks, and many high-desire tasks get little AI development, so [[agent|agent]] research and real demand are mismatched.",
+    "Economics research (Acemoglu and Restrepo) argues the amount of human work is not capped: technology displaces some tasks while creating new ones. Supervising and [[evaluation|evaluating]] [[agent|agents]] might be one such new task (this example is the notes' guess, not the slide's).",
+    "Work will change: some tasks get automated and the related skills lose value; people must adapt, and motivation and judgment matter more. A cited study suggests early-career workers in AI-exposed jobs may be hit harder.",
+    "The closing slide has only a title, roughly that work is part of how people train and learn. One plausible reading: handing everything to [[agent|agents]] may cost newcomers their chance to practice. Check the video for the speaker's actual point."
+   ]
+  }
+ ],
+ "key_terms": [
+  "future-of-work",
+  "benchmark",
+  "evaluation",
+  "rubric",
+  "llm-judge",
+  "env-gym",
+  "human-agent",
+  "contamination",
+  "rler",
+  "human-in-the-loop"
+ ],
+ "check_zh": [
+  "用自己的话解释“构念效度”。假设一个团队用几十个真实编程任务评测新的 Agent 配置，它想支持什么结论？任务集可能在哪些方面撑不起这个结论？",
+  "为什么修 GitHub issue 可以靠执行来评测，而室内设计不行？对开放式任务，评分细则加 LLM 评委有哪些已知问题？",
+  "讲者认为“自动化不等于替代”，讲者给了哪几条理由？这对你判断哪些工作该交给 Agent 有什么启发？"
+ ],
+ "check_en": [
+  "Explain construct validity in your own words. If a team evaluates a new agent setup on a few dozen real coding tasks, what claim should that eval support, and where might the task set fail to back it up?",
+  "Why can solving a GitHub issue be graded by execution while interior design cannot? For open-ended tasks, what known problems come with rubrics plus an LLM judge?",
+  "The speaker argues that automation is not the same as replacement. What reasons are given, and how do they help you decide which work to hand to agents?"
+ ],
+ "watch_zh": "这节课很多页只有图表、讲义文字很少，建议看视频时在第 5–13 页（现实检验）和第 34–45 页（评测光谱与评测难点）暂停读图，这两段和设计 Agent 评测关系最大。第 54–61 页的劳动力市场讨论可以正常速度看，作为背景了解。",
+ "watch_en": "Many slides here are figures with little text, so pause on pages 5–13 (reality check) and 34–45 (the evaluation spectrum and its pitfalls) to read the charts; they matter most for designing agent evals. The labor-market discussion on pages 54–61 is fine at normal speed as background."
+}

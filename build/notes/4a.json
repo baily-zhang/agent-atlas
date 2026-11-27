@@ -1,0 +1,249 @@
+{
+ "code": "4a",
+ "tldr_zh": "电脑操作 Agent（CUA）像人一样看屏幕截图、点鼠标、敲键盘，在浏览器、桌面和手机上完成任务。这节课的重点是“怎么算成功”：从只判一步动作的静态评测，到检查最终状态的端到端评测，再到要同时看结果和过程的长程任务。最后讲模型怎么从交错的截图和动作历史里预测下一步，以及预训练、SFT、在可重置的模拟环境里做 RL 这三段训练。",
+ "tldr_en": "Computer-use agents (CUAs) look at screenshots and click and type like a person to finish tasks in browsers, desktops and phones. The lecture's centre is what should count as success: static checks of a single action, end-to-end checks of the final state, and long-horizon tasks where both outcome and process matter. It closes with how models predict the next action from a mixed history of screenshots and actions, and the three training stages: pretraining, SFT, and RL inside resettable simulated environments.",
+ "why_zh": "这节课大半在讲评测设计：静态 vs. 端到端、程序检查 vs. LLM 评委、只看结果 vs. 也看过程，这些选择在任何 Agent 评分器里都存在。比如“构建过了但 Agent 越界改了不该动的文件”，正是第 39 页说的只看结果会漏掉的过程违规。",
+ "why_en": "Most of this lecture is about evaluation design: static versus end-to-end, programmatic checks versus LLM judges, outcome-only versus process-aware grading, choices every agent grader faces. A build that passes while the agent edited files it should not have touched is the kind of process violation page 39 warns outcome-only grading will miss.",
+ "sections": [
+  {
+   "title_zh": "什么是电脑操作 Agent，以及它的发展史",
+   "title_en": "What computer-use agents are, and a brief history",
+   "pages": [
+    1,
+    15
+   ],
+   "points_zh": [
+    "[[computer-use|电脑操作 Agent]]直接在人用的图形界面上工作：看[[screenshot|截图]]、做出点击、滚动、打字等[[action|动作]]，再看界面变成了什么样。场景包括网页购物、跨应用编辑文件、手机上滑动导航。",
+    "每一步的流程是：模型看截图并推理，输出一个结构化的动作（比如点击某个坐标）；基础设施先检查这个动作合法再执行，然后截一张新图作为[[observation|观察]]交回模型。这就是 [[agent-loop|Agent 循环]]在 GUI 上的样子。",
+    "课上的“买一个蓝色杯子”例子把这个循环走了几遍：点商品、往下滚、点邮编框、输入邮编。任务结束后算一个[[reward|奖励]]。",
+    "发展史：先是极度简化的玩具网页，再到真实商品的购物[[environment|环境]]，然后是真实网站、完整桌面工作流，最近出现了带个人历史数据的应用世界和专业软件里的真实任务。",
+    "幻灯片形容 2026 年的前沿模型演示能力强、速度快，但仍然很贵（[[cost|成本]]高）。具体演示要看视频。"
+   ],
+   "points_en": [
+    "A [[computer-use|computer-use agent]] works directly on the graphical interface people use: it reads a [[screenshot|screenshot]], takes an [[action|action]] such as a click, scroll or keystroke, then looks at what changed. Settings include web shopping, editing files across desktop apps, and swiping through phone screens.",
+    "Each step goes like this: the model looks at the screenshot and reasons, then outputs a structured action such as a click at some coordinates; the infrastructure validates and executes it, takes a fresh screenshot and hands it back as the next [[observation|observation]]. That is the [[agent-loop|agent loop]] on a GUI.",
+    "The class's buy-a-blue-mug example runs the loop a few times: click the product, scroll down, click the postal-code box, type the code. When the task ends, a [[reward|reward]] is computed.",
+    "History: first heavily simplified toy web pages, then shopping [[environment|environments]] with real products, then realistic websites and full desktop workflows, and recently app worlds seeded with personal history and real tasks in professional software.",
+    "The slides describe a 2026 frontier demo as strong and quick yet still pricey in [[cost|cost]]. Watch the video for the demo itself."
+   ]
+  },
+  {
+   "title_zh": "什么算成功？以及静态评测",
+   "title_en": "What counts as success? Static evaluations",
+   "pages": [
+    16,
+    23
+   ],
+   "points_zh": [
+    "同一个任务可以从三个层面[[evaluation|评测]]：动作层（点中了没有）、结果层（最后购物车里放的对不对）、过程层（有没有违反约束，比如不许下单）。选哪种取决于你到底想衡量什么能力。",
+    "[[benchmark|基准]]按难度分四档：静态评测、网页端到端、桌面和手机端到端、长程任务。这就是[[static-vs-e2e|静态 vs. 端到端评测]]的区别。",
+    "静态评测给一张固定截图，看模型预测的那一步对不对，比如点击坐标落在目标框里。因为不需要真正跑环境，所以很快；但一步对不代表整个任务能完成。",
+    "ScreenSpot-Pro 专测在高分辨率专业软件里找准界面元素，也就是 [[grounding-gui|GUI 定位]]；Mind2Web 用录下来的网页操作做离线比对，覆盖上百个网站。",
+    "幻灯片反复强调：模仿下一步动作和真正完成任务不是一回事，单步[[success-rate|正确率]]高不等于任务成功率高。"
+   ],
+   "points_en": [
+    "One task can be [[evaluation|evaluated]] at three levels: action (did the click land where it should), outcome (did the cart end up holding the right thing), and process (were constraints such as no purchasing respected). Which one you use depends on which ability you are trying to measure.",
+    "[[benchmark|Benchmarks]] fall into four tiers: static, end-to-end on the web, end-to-end on desktop and mobile, and long-horizon. This is the [[static-vs-e2e|static versus end-to-end]] distinction.",
+    "A static evaluation shows one fixed screenshot and checks whether the predicted step is right, for example whether the click lands inside the target box. Because no live environment is needed, it is fast, but one correct step does not mean the task gets done.",
+    "ScreenSpot-Pro tests finding the right element in high-resolution professional software, which is [[grounding-gui|GUI grounding]]; Mind2Web compares against recorded web actions offline across more than a hundred sites.",
+    "The slides keep stressing that copying the next move is different from finishing the job: high per-step accuracy does not imply a high task [[success-rate|success rate]]."
+   ]
+  },
+  {
+   "title_zh": "网页端到端评测：程序检查、LLM 评委与人工复核",
+   "title_en": "End-to-end web evaluation: programmatic checks, LLM judges, human review",
+   "pages": [
+    24,
+    33
+   ],
+   "points_zh": [
+    "端到端评测让 Agent 真的在环境里跑完任务，再检查世界变成了什么样。最精确的方法是写程序检查数据库或页面状态：物品在购物车、价格达标、订单数为零。",
+    "[[webarena|WebArena]] 用自托管网站和可执行的检查器。但幻灯片也指出一个检查器的漏洞：它只看仓库名字出现在页面上，并没有检查仓库是不是空的。程序检查只能覆盖你写到的条件。",
+    "VisualWebArena 加入了必须看图才能完成的任务，需要 [[vlm|视觉语言模型]]，让视觉成为任务本身的一部分。",
+    "另一种方法是 [[llm-judge|LLM / VLM 评委]]：把截图和动作历史交给模型，按[[rubric|评分细则]]判定。灵活，但需要和人工标注对齐校准。WebVoyager 在真实网站上用这种方式，幻灯片报告评委和人的一致率约 85%。",
+    "真实网站更逼真，但内容会随时间漂移，结果难复现；同时评委打得准不准，也直接算进了最后的分数里。",
+    "人工复核可以直接打分，也可以用来审查自动评委。例子里两位评审意见不一，最后依据“订单确认页显示已下单”这个证据判为失败。"
+   ],
+   "points_en": [
+    "End-to-end evaluation lets the agent actually run the task in an environment, then checks how the world ended up. The most precise approach is code that inspects database or page state: item in cart, price under the limit, zero orders placed.",
+    "[[webarena|WebArena]] uses self-hosted sites and executable checkers. The slides also show a checker gap: it confirms the repository name appears on the page but never checks the repository is empty. Programmatic checks cover only the conditions you wrote.",
+    "VisualWebArena adds tasks that require reading images, so a [[vlm|vision-language model]] is needed and vision becomes part of the task itself.",
+    "The alternative is an [[llm-judge|LLM or VLM judge]] that reads screenshots and action history and rules against a [[rubric|rubric]]. Flexible, but it needs calibration against human labels. WebVoyager uses this on live sites, and the slides report about 85% judge-human agreement.",
+    "Live sites are more realistic but drift over time, so results are hard to reproduce, and how accurate the judge is gets baked into the final number.",
+    "Human review can score tasks directly or audit an automatic judge. In the example two reviewers disagree, and the evidence (an order confirmation page) settles it as a failure."
+   ]
+  },
+  {
+   "title_zh": "桌面与手机的端到端评测",
+   "title_en": "End-to-end evaluation on desktop and mobile",
+   "pages": [
+    34,
+    37
+   ],
+   "points_zh": [
+    "[[osworld|OSWorld]] 在真实桌面系统上运行，每个任务都带着自己的初始化脚本和针对具体应用的状态检查，相当于每题一个专用[[verifier|验证器]]。",
+    "例子：根据收据更新记账表格。检查器把保存的表格和标准答案逐区域对比：原有区域不能动，新加的标签和金额要对，数值允许微小误差。",
+    "WindowsAgentArena 把任务放到云上并行的虚拟机里跑，原本要好几天的桌面[[evaluation|评测]]可以在约 20 分钟内扫完一轮。",
+    "实践提示：并行、隔离、每次从干净状态开始，也正是评测编程 Agent 时让每个任务在全新容器或仓库副本里跑的目的，这就是[[sandbox|沙箱]]的价值。"
+   ],
+   "points_en": [
+    "[[osworld|OSWorld]] runs on real desktop systems, and every task ships with its own setup script and app-specific state checks, in effect a dedicated [[verifier|verifier]] per task.",
+    "Example: update a bookkeeping spreadsheet from receipts. The checker compares the saved workbook against a reference region by region: existing cells must be untouched, new labels and amounts must be right, with small numeric tolerance.",
+    "WindowsAgentArena runs tasks on parallel cloud VMs, turning a multi-day desktop [[evaluation|evaluation]] into a sweep of about 20 minutes.",
+    "In practice: parallel, isolated runs that always start from a clean state are also why coding-agent evals run each task in a fresh container or repository copy, and that is the value of a [[sandbox|sandbox]]."
+   ]
+  },
+  {
+   "title_zh": "长程任务：同时看结果和过程",
+   "title_en": "Long-horizon tasks: grading outcome and process",
+   "pages": [
+    38,
+    45
+   ],
+   "points_zh": [
+    "只看结果会漏掉过程中的违规：Agent 把杯子加进购物车（结果对），但中途下了单（违反约束），应判失败。OSWorld 2.0 因此把完成度和单独的[[safety|安全]]审查分开做。",
+    "Odysseys 在真实网站上做[[long-horizon|长程任务]]，比如规划一次婚礼出行，用平均每题约 6 条的[[rubric|评分细则]]给部分分，由 [[llm-judge|LLM 评委]]打分。例子里 8 条满足 7 条，得分 0.875，但按“全部完成”的二元标准就是 0。",
+    "OSWorld 2.0 的工作流人类中位数要 1.6 小时，Agent 平均要调用 300 多次。前沿难点已经不是把按钮点准，而是看不见的状态、半路改变的需求，以及自己检查自己的工作。",
+    "幻灯片的一个标题点出关键：生成了文件不等于文件正确。例如导出的 3D 模型虽然有了，却和图纸对不上（第 43–44 页主要是视频和图片，细节看视频）。",
+    "CUA-World-Long 每个专业软件出一道难题，经常需要 500 步以上，用清单式的 VLM [[verifier|验证器]]按多条质量标准打分。"
+   ],
+   "points_en": [
+    "Outcome-only grading misses process violations: the agent puts the mug in the cart (right outcome) but places an order on the way (violated constraint), so it should fail. OSWorld 2.0 therefore scores completion and runs a separate [[safety|safety]] audit.",
+    "Odysseys runs [[long-horizon|long-horizon tasks]] on live sites, such as planning a wedding trip, and an [[llm-judge|LLM judge]] gives partial credit using about six [[rubric|rubric]] items per task. The example satisfies 7 of 8 for a score of 0.875, yet scores 0 under a binary all-or-nothing rule.",
+    "OSWorld 2.0 workflows take humans a median of 1.6 hours, and agents average over 300 calls. The frontier challenge is no longer clicking precisely but state you cannot see, requirements that shift mid-task, and checking your own work.",
+    "One slide title makes the key point: producing a file is not the same as producing the right file, like an exported 3D model that does not match its drawing. Pages 43–44 are mostly video and images, so see the lecture.",
+    "CUA-World-Long poses one hard task per professional application, often needing over 500 steps, and scores it with a checklist-style VLM [[verifier|verifier]] across several quality criteria."
+   ]
+  },
+  {
+   "title_zh": "建模：从截图和动作历史预测下一步",
+   "title_en": "Modeling: predicting the next action from visual history",
+   "pages": [
+    46,
+    57
+   ],
+   "points_zh": [
+    "CUA 本质上是一个[[vlm|视觉语言模型]]：输入目标、所有截图和之前的动作，交错排成一串，输出下一个[[action|动作]]（点击、输入、调用工具或停止）。每走一步，新动作和新截图都追加到[[trajectory|轨迹]]里。",
+    "文字经过分词器变成 [[token|Token]]，截图经过视觉编码器变成一串连续向量（[[embedding|嵌入]]），两者拼在一起送进同一个 Transformer。不同系统怎么压缩历史各不相同。",
+    "类比：像一本连环画，每格是一张屏幕加一句“我点了哪里”，模型读完前面所有格子来画下一格。不完全的地方是截图很占[[context-window|上下文]]，实际系统往往要压缩或丢弃旧截图。",
+    "前沿模型看到的东西差不多，但输出格式五花八门：有的输出 PyAutoGUI [[code-as-action|代码]]，有的用原生的电脑操作[[tool-call|工具调用]]，有的用归一化坐标，有的由应用自己定义 GUI 函数。幻灯片直言这让复现非常痛苦。"
+   ],
+   "points_en": [
+    "A CUA is essentially a [[vlm|vision-language model]]: it takes the goal, all screenshots and past actions woven into one sequence, and outputs the next [[action|action]] (click, type, call a tool, or stop). After each step the new action and screenshot join the [[trajectory|trajectory]].",
+    "Text goes through a tokenizer into [[token|tokens]]; screenshots go through a vision encoder into continuous vectors ([[embedding|embeddings]]). Both feed one Transformer. Systems differ in how they compress the history.",
+    "Analogy: a comic strip where each panel is a screen plus a caption saying where I clicked, and the model reads every panel so far to draw the next. Where it breaks: screenshots eat [[context-window|context]], so real systems often compress or drop old ones.",
+    "Frontier models see similar inputs but emit very different outputs: PyAutoGUI [[code-as-action|code]], native computer-use [[tool-call|tool calls]], normalized coordinates, or app-defined GUI functions. The slides bluntly call reproducibility a nightmare."
+   ]
+  },
+  {
+   "title_zh": "训练第一、二阶段：预训练与 SFT",
+   "title_en": "Training stages 1 and 2: pretraining and SFT",
+   "pages": [
+    58,
+    62
+   ],
+   "points_zh": [
+    "训练分三段：[[pretraining|预训练]]学会认识界面元素和动作格式；[[sft|SFT]] 模仿人类或其他 Agent 的示范[[trajectory|轨迹]]；[[rl|RL]] 在有[[verifier|验证器]]的任务上按结果给奖励。",
+    "预训练阶段要让模型知道屏幕上都摆着什么、要用什么方式指向它：把文字标签对应到元素框或坐标，并学会点击、输入、滑动这些动作的写法，即 [[grounding-gui|GUI 定位]]。",
+    "SFT 用同样的“预测下一个动作”[[loss|损失]]，示范可以来自人，也可以来自老师模型生成后筛选出的[[synthetic-data|合成数据]]（例子里老师读的是[[accessibility-tree|无障碍树]]）。例如 MolmoWebMix 混合了约 3.6 万条人类轨迹和约 10.5 万条合成轨迹。",
+    "示范数据从 2023 年到 2026 年规模持续增长，类型也从单网站单步，变成覆盖更长流程、跨越多个应用、来回多轮的示范。"
+   ],
+   "points_en": [
+    "Training has three stages: [[pretraining|pretraining]] to recognize interface elements and action formats, [[sft|SFT]] to imitate demonstration [[trajectory|trajectories]] from people or other agents, and [[rl|RL]] on tasks with a [[verifier|verifier]] that rewards outcomes.",
+    "Pretraining teaches the model what each screen contains and how to refer to it: matching text labels to element boxes or coordinates, and the format for click, type and swipe. This is [[grounding-gui|GUI grounding]].",
+    "SFT uses the same next-action prediction [[loss|loss]], with demonstrations from humans or filtered [[synthetic-data|synthetic data]] rolled out by a teacher model (in the example the teacher reads the [[accessibility-tree|accessibility tree]]). MolmoWebMix, for example, mixes about 36K human and about 105K synthetic trajectories.",
+    "Demonstration datasets grew steadily from 2023 to 2026, and moved from single-site, single-step records toward demos that run longer, span several apps and go back and forth over many turns."
+   ]
+  },
+  {
+   "title_zh": "训练第三阶段：在模拟环境里做 RL",
+   "title_en": "Training stage 3: RL in simulated environments",
+   "pages": [
+    63,
+    74
+   ],
+   "points_zh": [
+    "RL 的循环是：让当前[[policy|策略]]去跑任务生成[[rollout|rollout]]，给结果打分，再更新策略。SFT 学的是逐步模仿，RL 看的是整条[[trajectory|轨迹]]的结果。",
+    "为什么不能直接在真实世界练？反复尝试可能产生重复付款、真的派出司机影响别人，而且取消可能收费、花掉的时间也回不来。所以要在可以重置的副本里[[exploration|探索]]。",
+    "CUA-Gym 搭了 94 个可重置的模拟网页应用，另加 16 个桌面应用；每个应用都能注入初始状态、检查最终状态、每次会话重置。它把任务、状态和[[reward|奖励]]分开生成，再检查它们彼此是否一致，得到约 3.2 万个经过验证的任务，用于 [[rlvr|可验证奖励的 RL]]。",
+    "幻灯片报告：先用少量示范做 SFT，再在验证过的任务上做 RL，[[osworld|OSWorld]] 成绩从 62.2% 升到 72.6%。",
+    "Gym-Anything 走另一条路：在真实安装的软件上自动搭建任务环境，由一个独立的审核 Agent 检查证据，用加权清单给部分分。把强模型的成功轨迹[[distillation|蒸馏]]给小模型后，清单平均分从 12.7 升到 22.5。",
+    "这类[[env-gym|训练环境]]就是“教练场”：没有它，RL 就无处可练。"
+   ],
+   "points_en": [
+    "The RL loop: let the current [[policy|policy]] run tasks to produce [[rollout|rollouts]], score the outcomes, update the policy. SFT imitates step by step; RL judges the result of the whole [[trajectory|trajectory]].",
+    "Why not practise in the real world? Repeated attempts can cause duplicate payments or dispatch real drivers who affect other people, cancellations may cost money, and lost time cannot be restored. So [[exploration|exploration]] happens in resettable replicas.",
+    "CUA-Gym builds 94 resettable mock web apps, plus 16 desktop apps; each can have its starting state injected, its end state inspected and be reset per session. It generates tasks, states and [[reward|rewards]] separately and checks they agree, yielding about 32K verified tasks for [[rlvr|RL with verifiable rewards]].",
+    "The slides report that SFT on a small set of demonstrations followed by RL on verified tasks lifted [[osworld|OSWorld]] from 62.2% to 72.6%.",
+    "Gym-Anything takes another route: it sets up task environments on real installed software automatically, has an independent audit agent check the evidence, and gives partial credit with a weighted checklist. [[distillation|Distilling]] a strong model's successful trajectories into a small model raised the average checklist score from 12.7 to 22.5.",
+    "These [[env-gym|training environments]] are the practice field: without them, RL has nowhere to train."
+   ]
+  },
+  {
+   "title_zh": "总结与还没解决的问题",
+   "title_en": "Summary and what remains",
+   "pages": [
+    75,
+    81
+   ],
+   "points_zh": [
+    "四点总结：CUA 直接操作图形界面；[[evaluation|评测]]要对准正确的层级；模型从截图与动作交替的历史里推出下一步；训练依次是[[pretraining|预训练]]、[[sft|SFT]]、[[rl|RL]]。",
+    "速度和[[cost|成本]]：截图和推理让[[context-window|上下文]]很贵。思路包括只在关键步骤思考、平时直接动作，减少轮数，或者直接预测动作的模型。",
+    "个性化：要用用户自己的文件、历史和偏好，[[memory|记忆]]必须能修正，用户要能控制，也要能让系统忘掉某些东西。",
+    "交互和基础设施：在后台隔离会话里运行、不打断用户；显示进度、接受纠正和打断。要主动替用户做事，就得先征得同意、让人看得见在做什么，还要随手就能叫停，这正是[[human-in-the-loop|人在回路中]]。",
+    "[[multi-agent|多智能体]]：按依赖关系做[[task-decomposition|任务拆分]]，交给多个 CUA 在隔离环境里并行，共享结果后重新规划。幻灯片提醒，协调出错的话，并行反而有害无益。"
+   ],
+   "points_en": [
+    "Four takeaways: CUAs act directly on the GUI; [[evaluation|evaluation]] must target the right level; models infer the next step from a history that alternates screenshots and actions; training runs [[pretraining|pretraining]], [[sft|SFT]], then [[rl|RL]].",
+    "Speed and [[cost|cost]]: screenshots and reasoning make [[context-window|context]] expensive. Ideas include thinking only at key decisions and acting directly otherwise, fewer turns, and models that predict actions directly.",
+    "Personalization: use the user's own files, history and preferences; [[memory|memory]] must be revisable, and users need control, including the ability to make the system forget.",
+    "Interaction and infrastructure: run in isolated background sessions without blocking the user; show progress and accept corrections and interruptions. Acting on the user's behalf without being asked requires their agreement, clear visibility into what is happening, and a stop button that is easy to reach. That is [[human-in-the-loop|human in the loop]].",
+    "[[multi-agent|Multi-agent]]: do [[task-decomposition|task decomposition]] by dependency, hand pieces to several CUAs in isolated environments, share results and replan. The slides warn that if coordination breaks correctness, running in parallel does more harm than good."
+   ]
+  },
+  {
+   "title_zh": "附录：更多基准与参考资料",
+   "title_en": "Appendix: more benchmarks and references",
+   "pages": [
+    82,
+    94
+   ],
+   "points_zh": [
+    "第 82–85 页是[[benchmark|基准]]、模型、系统和产品的参考清单，需要时再查。",
+    "手机和离线评测：Android in the Wild 数据量很大，但仍只比对录下的动作；AndroidControl 给每个任务配了高层和低层两种指令，可以分开考察“想清楚做什么”和“手上做对”；AgentNetBench 把人类的桌面操作录像当作离线题库，能快速近似估计 Agent 水平。",
+    "企业和手机端到端：WorkArena 系列在 ServiceNow 上用参数化任务和程序检查；AndroidWorld 能自动生成任务变体，并根据手机系统状态给[[reward|奖励]]；MobileWorld 混合了 GUI 操作、向用户[[clarification|澄清]]和 [[mcp|MCP]] 等结构化工具。",
+    "长程：MyPCBench 用一个虚构身份把多个已登录应用串成一个人的数字生活；WeaveBench 混合 GUI 和[[cli|命令行]]操作，它的提醒是：只看最后结果的话，靠不正当捷径完成任务的 Agent 也会拿到高分，这和[[reward-hacking|奖励作弊]]是一类问题。"
+   ],
+   "points_en": [
+    "Pages 82–85 list references for [[benchmark|benchmarks]], models, systems and products. Look them up when needed.",
+    "Mobile and offline evaluation: Android in the Wild is huge but still only matches recorded actions; AndroidControl gives each task both a high-level and a low-level instruction, so deciding what to do can be tested apart from doing it correctly; AgentNetBench uses recorded human desktop sessions as an offline question bank for a quick approximate score.",
+    "Enterprise and mobile end-to-end: the WorkArena family uses parameterized tasks with programmatic checks on ServiceNow; AndroidWorld can spin up task variants automatically and pays a [[reward|reward]] based on the phone's system state; MobileWorld mixes GUI control, [[clarification|clarifying questions]] to the user and structured tools such as [[mcp|MCP]].",
+    "Long-horizon: MyPCBench ties several logged-in apps into one seeded person's digital life; WeaveBench mixes GUI and [[cli|command-line]] actions, and its warning is that judging only the end result lets an agent that cheated its way there still score well, the same family of problem as [[reward-hacking|reward hacking]]."
+   ]
+  }
+ ],
+ "key_terms": [
+  "computer-use",
+  "static-vs-e2e",
+  "grounding-gui",
+  "screenshot",
+  "osworld",
+  "webarena",
+  "llm-judge",
+  "vlm",
+  "env-gym",
+  "rlvr"
+ ],
+ "check_zh": [
+  "用“买一个蓝色杯子、不许下单”的例子，分别说出动作层、结果层、过程层的评测各在检查什么，各会漏掉什么。",
+  "程序检查和 LLM 评委各有什么优缺点？如果要给一个编程 Agent 的评分器加一个 LLM 评委，你会怎么验证它靠得住？",
+  "为什么 CUA 的 RL 训练需要可重置的模拟环境，而不能直接在真实网站上练？"
+ ],
+ "check_en": [
+  "Using the buy-a-blue-mug, do-not-purchase example, explain what action-level, outcome-level and process-level grading each check and what each would miss.",
+  "What are the strengths and weaknesses of programmatic checks versus an LLM judge? If you added an LLM judge to a coding agent's grader, how would you confirm it is trustworthy?",
+  "Why does RL training for CUAs need resettable simulated environments instead of practising on real websites?"
+ ],
+ "watch_zh": "最值得暂停的是第 17–19 页（什么算成功）、第 25–33 页（程序检查、LLM 评委、人工复核的对比）和第 39 页（只看结果会漏掉过程违规）。第 9–15 页的发展史和第 82–94 页的附录可以快进。",
+ "watch_en": "Pause on pages 17–19 (what counts as success), 25–33 (programmatic checks versus LLM judges versus human review) and 39 (outcome-only grading missing a process violation). Skim the history on pages 9–15 and the appendix on pages 82–94."
+}

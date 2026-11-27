@@ -1,0 +1,213 @@
+{
+ "code": "7b",
+ "tldr_zh": "这节课由 OpenHands 的作者亲自讲：先回顾编程 Agent 从代码补全到能独立修 issue 的几年历史，再逐块拆开 OpenHands Software Agent SDK（模型、工具、对话、持久化、上下文压缩、远程沙箱、动作确认）。核心观点是：先把单个 Agent 配好通用工具和 Skills，多 Agent 只在有明确理由时才加；真正的落地形态是“事件触发、边界清楚、结果可检查”的自动化流水线。",
+ "tldr_en": "Taught by one of OpenHands' creators, this lecture traces coding agents from autocomplete to issue-fixing systems, then walks through the OpenHands Software Agent SDK piece by piece: model, tools, conversation, persistence, context condensing, remote sandboxes and action confirmation. The main argument: start with one well-equipped single agent plus skills, add more agents only for a clear reason, and deploy as event-triggered, bounded, inspectable automations.",
+ "why_zh": "Claude Code、Codex 和这里的 OpenHands 是同一类系统，这节课等于把它们的“发动机舱”打开：Skills、MCP、上下文压缩、确认策略，分别对应仓库说明文件（如 AGENTS.md）和 hooks 能调的旋钮。最后的“软件工厂”和 Skill 精炼实验，展示了怎样用固定任务集系统地改进一个 Agent 配置。",
+ "why_en": "Claude Code, Codex and OpenHands are the same kind of system, so this lecture opens the engine bay: skills, MCP, context condensing and confirmation policies map onto the knobs a repo instructions file (such as AGENTS.md) and hooks can turn. The closing software-factory and skill-refinement material shows how to improve an agent setup systematically against a fixed task set.",
+ "sections": [
+  {
+   "title_zh": "开场演示与编程 Agent 简史",
+   "title_en": "Opening demo and a short history of coding agents",
+   "pages": [
+    2,
+    9
+   ],
+   "points_zh": [
+    "开场是一个简单前端的现场演示和 [[openhands|OpenHands]] 的 Agent Canvas，一个围绕 Agent 任务组织的[[ux-agent|工作界面]]。讲义里只有标题，具体效果要看视频。",
+    "直到 2023 年，主流都是代码补全：Copilot 一类工具给建议，人自己编辑、运行和检查；对应的 [[benchmark|基准]]是 [[humaneval|HumanEval]]，只考“写一个函数、过几条 [[unit-test|单元测试]]”。",
+    "2023 年 10 月 [[swe-bench|SWE-bench]] 把考题升级成“真实 issue + 整个仓库”，要求交出 [[patch|补丁]]并通过仓库自带测试，早期成绩很难看。",
+    "2024 年 3 月 Devin 的发布演示引爆关注，两周后开源的 OpenDevin（后改名 [[openhands|OpenHands]]）把前端、Agent 和 Docker [[sandbox|沙箱]]拼在一起。",
+    "同年春天出现了 [[mini-swe-agent|SWE-agent]]（搜文件、改代码、验证修复）和 CodeAct 1.0（[[code-as-action|用代码当动作]]，直接执行代码和终端命令）。“Agent 和电脑之间的接口怎么设计”从此成了研究课题。"
+   ],
+   "points_en": [
+    "The class opens with live demos: a simple frontend and the [[openhands|OpenHands]] Agent Canvas, a [[ux-agent|workspace built around agent tasks]]; the slides only carry titles, so watch the video for what they showed.",
+    "Before 2024 the norm was code completion: Copilot-style tools suggested code while the human edited, ran and checked it. The matching [[benchmark|benchmark]], [[humaneval|HumanEval]], only asks for one function that passes a few [[unit-test|unit tests]].",
+    "In October 2023 [[swe-bench|SWE-bench]] raised the bar to a real issue plus a whole repository: the model must produce a [[patch|patch]] that passes the repo's own tests, and early scores were poor.",
+    "Devin's launch demo in March 2024 drew huge attention; two weeks later OpenDevin (later renamed [[openhands|OpenHands]]) combined a frontend, an agent and a Docker [[sandbox|sandbox]].",
+    "That spring brought [[mini-swe-agent|SWE-agent]] (file search, edits, fix verification) and CodeAct 1.0 ([[code-as-action|code as action]]: run code and terminal commands directly). How to design the agent–computer interface became a research topic in its own right."
+   ]
+  },
+  {
+   "title_zh": "成绩来自“模型 + Agent 系统”，部署带来新需求",
+   "title_en": "Scores come from model plus agent system; deployment brings new needs",
+   "pages": [
+    10,
+    11
+   ],
+   "points_zh": [
+    "2025 年 [[benchmark|基准]]成绩大涨有两个来源：模型更会推理、改代码、[[tool-use|用工具]]；Agent 系统（[[harness|harness]]）也更好，包括工具、测试环境、[[context-management|上下文管理]]和[[retry|出错恢复]]。",
+    "所以一个[[success-rate|解决率]]测的是模型和 [[harness|harness]] 的组合，不是模型单独的本事。你比较“换模型”和“改 [[agents-md|AGENTS.md]]”时要记得这一点。",
+    "到 2026 年，重点转向真实部署：任务跑得更久（[[long-horizon|长程]]）、会被打断、要并行；人需要看到进度（[[observability|可观测性]]）、检查结果。",
+    "部署还要求流程可重复、[[least-privilege|权限有边界]]、结果能被[[verifier|验证]]。这三点后面会反复出现。"
+   ],
+   "points_en": [
+    "The 2025 jump in [[benchmark|benchmark]] scores had two sources: models got better at reasoning, editing code and [[tool-use|using tools]], and agent systems ([[harness|harnesses]]) improved their tools, test environments, [[context-management|context handling]] and [[retry|error recovery]].",
+    "So a [[success-rate|resolve rate]] measures the model and [[harness|harness]] together, not the model alone. Keep that in mind when you compare a model swap with an [[agents-md|AGENTS.md]] change.",
+    "By 2026 the focus moved to real deployment: [[long-horizon|longer runs]], interruptions and parallel tasks, with people needing to watch progress ([[observability|visibility]]) and inspect results.",
+    "Deployment also demands repeatable workflows, [[least-privilege|scoped access]] and results a [[verifier|verifier]] can check. These three ideas come back throughout the lecture."
+   ]
+  },
+  {
+   "title_zh": "SDK 基本件：模型、工具、对话",
+   "title_en": "SDK basics: model, tools, conversation",
+   "pages": [
+    12,
+    16
+   ],
+   "points_zh": [
+    "OpenHands 的 [[agent-sdk|Agent SDK]] 走“电池自带但可拆换”路线：开箱就有能用的 Agent，模型、工具、指令和部署方式都能替换；它的图形界面、[[cli|命令行]]和各种集成共用同一套底座。",
+    "最小配置只要两样：选一个 [[llm|LLM]]，再挂几件工具（终端、文件编辑器、任务跟踪器，后者类似 [[todo-list|待办清单]]）。",
+    "“对话”对象把任务、[[action|动作]]和[[observation|观察]]串起来，并绑定一个工作区（文件和执行环境）；调用运行后，它就自己转 [[agent-loop|动作—观察循环]]。",
+    "自定义工具分三块：一个带类型的输入（[[action|动作]]）、一个真正干活的执行器、一个模型读得懂的输出（[[observation|观察]]）。这和 [[tool-schema|工具定义]]的思路一致，字段说明写得好坏直接影响模型会不会用。"
+   ],
+   "points_en": [
+    "The OpenHands [[agent-sdk|agent SDK]] is batteries-included but swappable: a working agent out of the box, with model, tools, instructions and deployment all replaceable. Its GUI, [[cli|CLI]] and integrations share one foundation.",
+    "A minimal setup needs just two things: an [[llm|LLM]] choice and a few tools (terminal, file editor, and a task tracker, which works like a [[todo-list|to-do list]]).",
+    "A conversation object ties together the task, [[action|actions]] and [[observation|observations]], bound to a workspace (files plus execution). Once you start it, it runs the [[agent-loop|action–observation loop]] on its own.",
+    "A custom tool has three parts: a typed input (the [[action|action]]), an executor that does the work, and a model-readable output (the [[observation|observation]]). This mirrors the [[tool-schema|tool schema]] idea: how well each field is described affects whether the model uses it correctly."
+   ]
+  },
+  {
+   "title_zh": "持久化、上下文压缩、远程执行与动作确认",
+   "title_en": "Persistence, context condensing, remote execution and confirmation",
+   "pages": [
+    17,
+    20
+   ],
+   "points_zh": [
+    "对话持久化：把[[event-stream|事件]]和对话状态存盘，用同一个 ID 就能恢复。注意，[[sandbox|工作区]]里的文件能不能恢复是另一回事，要单独处理。",
+    "上下文压缩：旧事件交给一个模型[[compaction|总结成摘要]]，保留最初的指令和最近的工作，让[[context-window|上下文窗口]]不至于撑爆。代价是可能丢细节，所以讲者建议把文件和测试结果当作可靠证据，而不是只信摘要。",
+    "远程执行：把 Agent 服务器放进 Docker 容器里跑，调用接口和本地完全一样，[[agent-loop|Agent 循环]]的代码不用改。这就是 [[sandbox|沙箱]]的实际用法。",
+    "动作确认：可以设置成每个动作执行前先暂停，由人决定放行还是拒绝；被拒后 Agent 会改计划。这是 [[permission|审批]]和 [[human-in-the-loop|人在回路中]]在代码里的样子，和 [[claude-code|Claude Code]] 的权限弹窗是同一个思路。"
+   ],
+   "points_en": [
+    "Conversation persistence saves the [[event-stream|events]] and conversation state so the same ID can restore it. Restoring the [[sandbox|workspace]] files is a separate problem you must handle on its own.",
+    "Context condensing has a model [[compaction|summarize older events]] while keeping the original instructions and recent work, so the [[context-window|context window]] stays manageable. The cost is possible detail loss, so the speaker suggests treating files and test results as the reliable evidence rather than the summary.",
+    "Remote execution runs an agent server inside a Docker container with the same API as local runs, so your [[agent-loop|agent loop]] code does not change. This is what a [[sandbox|sandbox]] looks like in practice.",
+    "Action confirmation can pause before every action so a human approves or rejects it; after a rejection the agent revises its plan. This is [[permission|approval]] and [[human-in-the-loop|human in the loop]] in code, the same idea as [[claude-code|Claude Code]]'s permission prompts."
+   ]
+  },
+  {
+   "title_zh": "单 Agent 还是多 Agent",
+   "title_en": "Single agent or multi-agent",
+   "pages": [
+    21,
+    24
+   ],
+   "points_zh": [
+    "早期很多 [[multi-agent|多智能体]]方案模仿人类团队分工：经理定[[planning|计划]]、复现者复现 bug、定位者找位置、编辑者改代码、[[verifier|验证者]]检查修复（MetaGPT 也属此类）。",
+    "讲者 2024 年的观点是“别小看单 Agent”：一个 [[agent|Agent]] 自己复现、定位、修改、测试，好处是所有活动共享同一份[[context-window|上下文]]。",
+    "拆成多个角色要付出交接成本和维护成本，信息在传话中会丢（[[context-management|上下文]]不会自动跟着走）。只有目的明确时才值得加[[sub-agent|子 Agent]]。",
+    "单 Agent 的诀窍是一小套通用工具：改文件、跑[[cli|命令]]、[[web-search|浏览网页]]。组合起来能覆盖查依赖、跑测试、读文档、看页面效果等大量情况，和 [[action|动作空间]]越通用越好的思路一致。"
+   ],
+   "points_en": [
+    "Many early [[multi-agent|multi-agent]] designs copied human team roles: a manager [[planning|plans]], a reproducer reproduces the bug, a localizer finds it, an editor changes code, a [[verifier|verifier]] checks the fix (MetaGPT is in this family).",
+    "The speaker's 2024 position was not to sleep on single agents: one [[agent|agent]] that reproduces, locates, edits and tests keeps all those activities in one shared [[context-window|context]].",
+    "Splitting into roles costs handoffs and maintenance, and information gets lost in relay ([[context-management|context]] does not travel for free). Add [[sub-agent|sub-agents]] only when there is a clear purpose.",
+    "The single-agent trick is a small set of general tools: edit files, run [[cli|commands]], [[web-search|browse]]. Combined, they cover dependency checks, tests, docs and visual inspection, in line with keeping the [[action|action space]] general."
+   ]
+  },
+  {
+   "title_zh": "Skills、MCP 与有理由的分工",
+   "title_en": "Skills, MCP and division of labor with a reason",
+   "pages": [
+    25,
+    28
+   ],
+   "points_zh": [
+    "[[skills|Skills]] 是给同一个 Agent 的附加说明：项目约定、常做的流程，按需加载（OpenHands 早期叫 microagents）。可以不设触发条件、始终加载，比如仓库说明文件 [[agents-md|AGENTS.md]]。",
+    "[[mcp|MCP]] 用来接外部工具：工具描述和执行都由 MCP 服务器提供，可以和内置工具混用。代价是要信任这个服务器，并给它相应的访问[[permission|权限]]，这是一个[[safety|安全]]决定。",
+    "OpenHands-Versa 展示了通用工具的威力：同一套工具（编程、看网页、[[web-search|搜索]]、读文件）能让一个 [[agent|Agent]] 横跨写代码、做调研和办公任务。",
+    "什么时候值得用多个 Agent？讲义给了三种：并行处理互不相关的 issue 或仓库；独立的 [[code-review|代码审查]]（单独的任务和权限）；把合适的子任务交给便宜模型以控制 [[cost|成本]]。代价始终是任务边界、共享上下文和协调开销。"
+   ],
+   "points_en": [
+    "[[skills|Skills]] are extra instructions for the same agent, such as project conventions and recurring procedures, loaded when relevant (OpenHands once called them microagents). A skill with no trigger is always loaded, like a repo instructions file such as [[agents-md|AGENTS.md]].",
+    "[[mcp|MCP]] connects external tools: the MCP server supplies both the tool descriptions and their execution, and they can sit alongside built-in tools. The price is that you must trust that server and grant it [[permission|access]], which is a [[safety|safety]] decision.",
+    "OpenHands-Versa shows the power of general tools: one shared toolkit, covering code, [[web-search|web search and browsing]] with visuals, and files, lets a single [[agent|agent]] handle programming, research and office tasks.",
+    "When are several agents worth it? The slides give three cases: parallel work on independent issues or repos, independent [[code-review|review]] with its own task and permissions, and handing suitable subtasks to cheaper models to control [[cost|cost]]. The price is always task boundaries, shared context and coordination overhead."
+   ]
+  },
+  {
+   "title_zh": "在哪里跑、用什么界面",
+   "title_en": "Where it runs and how you interact",
+   "pages": [
+    29,
+    36
+   ],
+   "points_zh": [
+    "本地跑能直接用你机器上已有的文件、服务和上下文，但电脑得一直开着；云端[[sandbox|工作区]]关了笔记本也能继续，但仓库、依赖和[[oauth|凭证]]都要搬上去。",
+    "讲义用“执行位置 × [[ux-agent|交互界面]]”画了一张表：IDE、自建 GUI、[[cli|命令行]]、集成（嵌进已有工具），每种都有本地版和云端版。",
+    "IDE 适合熟悉的写代码场景（文件、[[patch|diff]]、测试都在手边）；自建 GUI 围绕 Agent 任务组织，方便看进度、并行运行、预览和审批；CLI 跨环境通用，适合脚本化；集成则把 Agent 放进 issue、PR、聊天这些现成工作渠道。这些都是 [[ux-agent|Agent 产品体验]]的选择。",
+    "一项 20 位常用 Copilot 的程序员做 Python 任务的研究发现：用 [[openhands|OpenHands]] 时人的主动投入更少，但仍然需要理解代码和[[human-agent|持续监督]]。具体数字讲义没给。"
+   ],
+   "points_en": [
+    "Running locally uses the files, services and context already on your machine, but the machine must stay on; a cloud [[sandbox|workspace]] keeps working with the laptop closed, but the repo, dependencies and [[oauth|credentials]] must move there too.",
+    "The slides cross execution location with [[ux-agent|interface]]: IDE, custom GUI, [[cli|CLI]] and integrations into existing tools, each in a local and a cloud flavor.",
+    "An IDE suits familiar coding (files, [[patch|diffs]], tests at hand); a custom GUI is organized around agent tasks with progress, parallel runs, previews and approvals; a CLI works across environments and scripts well; integrations put the agent into issues, PRs and chat. These are [[ux-agent|agent UX]] choices.",
+    "A study with 20 regular Copilot users on Python tasks found that [[openhands|OpenHands]] lowered people's active effort, but they still had to understand the code and [[human-agent|keep overseeing]] it. The slides give no exact figures."
+   ]
+  },
+  {
+   "title_zh": "软件开发自动化：触发、执行、检查",
+   "title_en": "Software automations: trigger, run, check",
+   "pages": [
+    37,
+    41
+   ],
+   "points_zh": [
+    "一次自动化运行可以概括为：事件触发 → 有边界的任务 → 可检查的结果。触发来自 issue、PR 或定时；随后装上仓库、指令和[[permission|权限]]；在隔离的 [[sandbox|工作区]]里跑；产出补丁、报告或评论；最后由人或规则把关。",
+    "这和 [[ci|CI / 无界面运行的 Agent]] 一脉相承，Agent 成了[[workflow|流水线]]里的一个步骤，而不是聊天窗口里的助手。",
+    "演示里看的是现成的 issue 分诊或 [[code-review|PR 审查]]任务，重点是对照原始任务[[evaluation|检查输出质量]]。",
+    "“软件工厂”把多个环节串起来：分诊写清需求和验收标准，实现产出[[patch|补丁]]、测试和 PR，[[code-review|代码审查]]独立验证，合并前要求最新提交上的检查全部通过并获[[permission|批准]]。每一步交接明确、各有检查。"
+   ],
+   "points_en": [
+    "One automation run boils down to an event, a bounded task, and an inspectable result. A trigger (issue, PR or schedule) fires; the repo, instructions and [[permission|permissions]] are loaded; the work runs in an isolated [[sandbox|workspace]]; it produces a patch, report or comment; a person or policy checks it.",
+    "This descends from [[ci|CI and headless agents]]: the agent becomes a step in a [[workflow|pipeline]] rather than an assistant in a chat window.",
+    "The demo replays a run that triages an issue or [[code-review|reviews a PR]], and the point is to [[evaluation|judge]] whether the output actually serves the task it was given.",
+    "A software factory chains these steps: triage writes the request and acceptance criteria, implementation produces a [[patch|patch]], tests and PR, [[code-review|code review]] verifies independently, and merging waits until checks are green and someone has [[permission|approved]] the latest commit. Each handoff is explicit and each step is checked."
+   ]
+  },
+  {
+   "title_zh": "从过去的运行中学习：Skill 精炼",
+   "title_en": "Learning from past runs: skill refinement",
+   "pages": [
+    42,
+    44
+   ],
+   "points_zh": [
+    "最后一部分讲如何利用历史运行记录离线改进 [[skills|Skills]]（参考文献里的 SkillRefiner），属于 [[self-improve|自我改进]]的一种。讲义对具体方法着墨不多，细节看视频。",
+    "结果在留出的测试任务上[[evaluation|评估]]，指标包括准确率和 [[code-review|PR 审查]]的 F1；讲义只说精炼后的 Skills 在两种 Agent 模型上都比初始版本得分更高，没有给出具体数值。",
+    "实践启示：想改进自己的 Skills 或说明文件，也可以照这个形态做。用固定任务集做[[evaluation|评测]]，比较改前改后的版本，而且一定要用没参与修改的“留出”任务，否则就是在[[contamination|对着考题改答案]]。"
+   ],
+   "points_en": [
+    "The last part covers refining [[skills|skills]] offline from past run records (SkillRefiner in the references), a form of [[self-improve|self-improvement]]. The slides say little about the method, so watch the video for details.",
+    "Results are [[evaluation|measured]] on held-out tasks using accuracy and [[code-review|PR-review]] F1; the slides only state that refined skills beat the initial ones across both agent models, with no exact numbers in the text.",
+    "In practice: the same shape works for improving any team's skills or instruction files. [[evaluation|Evaluate]] before-and-after versions on a fixed task set, and use held-out tasks that were not used to edit them, or you are effectively [[contamination|tuning to the test]]."
+   ]
+  }
+ ],
+ "key_terms": [
+  "openhands",
+  "agent-sdk",
+  "harness",
+  "skills",
+  "multi-agent",
+  "mcp",
+  "compaction",
+  "sandbox",
+  "permission",
+  "ci"
+ ],
+ "check_zh": [
+  "为什么说一个 SWE-bench 分数测的是“模型 + harness”？如果一个团队想比较两个模型，这会怎样影响他们的结论？",
+  "讲者主张先用单 Agent，什么情况下才值得加第二个 Agent？请说出至少两种合理理由和对应的代价。",
+  "一次自动化运行的五个环节是什么？如果把一组固定的编程任务回放评测改造成这样的流水线，每个环节分别由什么部件承担？"
+ ],
+ "check_en": [
+  "Why does a SWE-bench score measure model plus harness? If a team wants to compare two models, how does this affect their conclusions?",
+  "The speaker favors starting with one agent. When is a second agent worth it? Name at least two good reasons and their costs.",
+  "What are the five stages of an automation run? If you turned a fixed set of replayed coding tasks into such a pipeline, which component would fill each stage?"
+ ],
+ "watch_zh": "最值得暂停的是第 17–20 页（持久化、上下文压缩、远程执行、动作确认）和第 39–41 页的自动化流程图，它们和日常编程 Agent 的 harness 设置直接对应。第 4–9 页的历史回顾和第 32–36 页的界面截图可以加速看。",
+ "watch_en": "Pause on pages 17–20 (persistence, condensing, remote execution, confirmation) and the automation diagrams on pages 39–41; they map directly onto the harness settings of everyday coding agents. You can speed through the history on pages 4–9 and the interface screenshots on pages 32–36."
+}

@@ -1,0 +1,231 @@
+{
+ "code": "12a",
+ "tldr_zh": "这节客座课（Valerie Chen）的主张是：在很多 Agent 场景里，协作的过程和最终结果一样重要。课程沿三条线展开：用老的人机交互原则加上主动式 AI 来改进交互；从大量没有明确打分的真实交互里提取隐式信号，用来比较 Agent 设计甚至训练模型；以及衡量 Agent 对使用者的长期影响，例如产出变快了，对自己代码的理解却变差了。",
+ "tldr_en": "This guest lecture (Valerie Chen) argues that in many agent settings the collaboration process matters as much as the final output. It follows three threads: improving interaction with old human-AI design principles plus proactive AI; mining implicit signals from unlabeled real-world interactions to compare agent designs and even train models; and measuring downstream effects on users, such as faster output paired with weaker understanding of their own code.",
+ "why_zh": "“让 Agent 端到端写完、最后再看”的用法越来越普遍，这节课的理解力实验直接点出它的风险：产出快了，但人还能不能接着改 Agent 写的代码？另外，PULSE 用隐式信号比较设计的思路，可以给 Agent 评测补上“用户体验”这一维，而不只看构建和测试是否通过。",
+ "why_en": "The 'let the agent finish, review at the end' style is increasingly common, and the comprehension study names its risk: output gets faster, but can people still extend code the agent wrote? And PULSE's use of implicit signals to compare designs is a ready idea for adding a user-experience dimension to agent evals, beyond build and test pass rates.",
+ "sections": [
+  {
+   "title_zh": "案例：数据分析 Agent，过程才是关键",
+   "title_en": "Case study: a data-science agent, where process is the point",
+   "pages": [
+    2,
+    5
+   ],
+   "points_zh": [
+    "同一个任务（用数据判断该不该在西雅图开咖啡店）有两种 [[agent|Agent]] 做法：一种闷头做完，甩出一长串步骤和几百行代码；另一种先做一小部分，回头问人数据怎么来的、初步结果对不对。",
+    "第一种出了错，用户只能硬读代码倒查；第二种让用户[[human-in-the-loop|随时参与]]，每一步都容易核对，还能顺手补充背景知识。",
+    "关键转变在于[[evaluation|评测]]标准，也就是“什么叫做得好”：不只看最终报告有没有洞见，还要看用户走完这个过程后，是否足够了解数据和业务，能自己决定下一步分析什么。",
+    "结论：在很多 Agent 场景里，协作过程本身就是产出的一部分。这也是 [[human-agent|人机交互]]研究要回答的问题：Agent 应该在什么时候、用什么方式把人拉进来。"
+   ],
+   "points_en": [
+    "The same task (use data to decide whether to open a Seattle coffee shop) can go two ways. One [[agent|agent]] works silently to the end and dumps a long list of steps and hundreds of lines of code; the other does a small piece, then asks how the data was collected and whether early results look right.",
+    "When the first one goes wrong, the user has to dig through the code; the second keeps the user [[human-in-the-loop|in the loop]], so each step is easy to verify and the user can add background along the way.",
+    "The key shift is in [[evaluation|evaluation]]: what counts as 'doing well': not only whether the final report is insightful, but whether the user came out of the process understanding the data and the business well enough to choose the next analysis themselves.",
+    "Takeaway: in many agent settings the collaboration process is part of the product. That is the core question of [[human-agent|human-agent interaction]]: when and how should the agent pull the person in."
+   ]
+  },
+  {
+   "title_zh": "从“工具”到“协作者”：三条研究方向",
+   "title_en": "From tool to collaborator: three research directions",
+   "pages": [
+    8,
+    15
+   ],
+   "points_zh": [
+    "Agent 之前，[[llm|模型]]基本是被调用一次、给出一个预测的独立工具；现在模型参与到多步的 [[agentic|Agent 式]]协作工作里，不再是孤立运行的。",
+    "要为协作场景造 [[agent|Agent]]，讲者提出三条线：优化交互方式、从交互中学习、理解 Agent 使用带来的下游影响。整节课按这三条线组织。",
+    "落到日常使用上可以这样对应：第一条是在仓库说明文件（如 [[agents-md|AGENTS.md]]）里规定“什么时候该停下来问人”；第二条是从人和 Agent 的对话记录里挖信号；第三条是看长期用下来人的能力有什么变化。"
+   ],
+   "points_en": [
+    "Before agents, a [[llm|model]] was mostly a standalone tool called once to make a prediction; now models take part in multi-step [[agentic|agentic]] collaborative work instead of running in isolation.",
+    "To build [[agent|agents]] for collaborative workflows, the speaker proposes three threads: optimize the interaction, learn from interaction, and understand the downstream effects of agent use. The rest of the lecture follows these three.",
+    "Mapped to everyday use: the first is rules in a repo instructions file (such as [[agents-md|AGENTS.md]]) about when to stop and ask; the second is mining signals from session logs; the third is how people's own skills change after months of use."
+   ]
+  },
+  {
+   "title_zh": "老原则依然有用：混合主导交互",
+   "title_en": "Old principles still apply: mixed-initiative interaction",
+   "pages": [
+    16,
+    21
+   ],
+   "points_zh": [
+    "1999 年 Horvitz 提出“混合主导”：人和机器各自在最擅长的时候出手，谁来主导可以灵活切换，而不是一方永远发号施令。",
+    "幻灯片还提到一套 [[human-agent|人机交互]]设计准则（编号 G1、G2 这类），本节课的读物之一就是这套准则，后面会逐条映射到 Agent 时代。",
+    "类比：像两个人一起搬家，谁看到哪里需要搭把手就上，而不是一个人只听指挥。差别在于，[[agent|Agent]] 并不总能判断出“现在该我出手了”，这正是难点。",
+    "第 19–21 页在讲义文字里几乎是空的（一页借用了别校课程的幻灯片，一页标题是开发流程），具体内容要看视频。"
+   ],
+   "points_en": [
+    "In 1999 Horvitz described 'mixed initiative': human and machine each step in when they are best suited, and who leads can shift, instead of one side always giving orders.",
+    "The slides also point to a set of [[human-agent|human-AI interaction]] design guidelines (numbered G1, G2 and so on), one of the assigned readings, which are later mapped onto the agent era.",
+    "Analogy: two friends moving house, each jumping in wherever help is needed rather than one only taking orders. Where it breaks: an [[agent|agent]] cannot always tell when it is its turn, which is exactly the hard part.",
+    "Pages 19–21 have almost no slide text (one borrows a slide from another school's course, one is titled 'development protocol'), so watch the video for them."
+   ]
+  },
+  {
+   "title_zh": "Agent 时代的新挑战：事前、事中、事后，从被动到主动",
+   "title_en": "New challenges: before, during, after, and from reactive to proactive",
+   "pages": [
+    22,
+    29
+   ],
+   "points_zh": [
+    "以前的假设是调用一个现成服务、等结果、接受或否决；到了 Agent 时代，用户要在事前讲清目标和约束，事中[[monitoring|盯进度]]、随时打断或纠偏，事后检查结果、提后续要求。三个阶段各对应几条老准则。",
+    "被动式 AI 是“你问一句它答一句”；主动式 AI 则要自己根据上下文（之前的对话、代码、用户行为）判断什么时候插话、说什么，这是 [[ux-agent|Agent 交互设计]]的新课题。",
+    "主动并不等于好：插话太多会打扰，太少又错过时机。讲者强调主动式 AI 需要仔细设计。",
+    "给 [[claude-code|Claude Code]] 这类编程 Agent 写的 hooks 和“完成前必须跑测试”之类的规则，本质上就是在设计事中和事后这两段交互。"
+   ],
+   "points_en": [
+    "The old assumption was: call a fixed service, wait for a prediction, accept or override it. In the agent era the user must state goals and constraints up front, [[monitoring|monitor]] progress and interrupt or steer during the run, then check outcomes and ask for follow-ups afterwards. Each phase maps to a few of the old guidelines.",
+    "Reactive AI answers when asked; proactive AI has to decide from context (past sessions, code, user activity) when to speak up and what to say, a new problem for [[ux-agent|agent UX]] design.",
+    "Proactive is not automatically better: a helper that chimes in constantly becomes noise, while one that rarely speaks misses its chance. The speaker stresses that proactivity needs careful design.",
+    "Hooks written for coding agents like [[claude-code|Claude Code]] and rules like 'run tests before finishing' are, in effect, designs for the during and after phases."
+   ]
+  },
+  {
+   "title_zh": "两个例子：ToM-SWE 与主动式编程助手实地研究",
+   "title_en": "Two examples: ToM-SWE and a field study of proactive AI",
+   "pages": [
+    30,
+    40
+   ],
+   "points_zh": [
+    "ToM-SWE 给编程 Agent 加了一个专门揣摩用户的部分，属于[[theory-of-mind|心智理论]]思路：从过往对话里推断这个人的习惯和偏好。",
+    "真实使用反馈：它最适合“说得不太完整、但之前聊过相关背景”的请求；对极其模糊的请求依然吃力。有用户说它帮自己把脑子里已有的规则明确写了出来，有点像自动生成一份 [[agents-md|AGENTS.md]]。",
+    "另一项研究让开发者连续五天使用一个会在工作中途和结束后主动介入的[[coding-agent|编程助手]]，幻灯片报告共收集到 229 次交互、覆盖 5,732 个可介入时点。",
+    "[[ux-agent|可用性]]评价很高（例如 93% 认为容易上手），讲义还展示了不同介入类型（改代码、[[code-review|代码评审]]）随天数的参与度变化，细节看视频。",
+    "小结：二十多年前的人机交互准则今天仍然适用，但 Agent 带来了新问题，主动式设计是改进 [[ux-agent|交互体验]]的一条路，需要谨慎。"
+   ],
+   "points_en": [
+    "ToM-SWE adds a component to a coding agent that models the user, a [[theory-of-mind|theory-of-mind]] approach: infer the person's habits and preferences from past conversations.",
+    "In-the-wild feedback: it helps most with requests that are somewhat underspecified but have prior context, and still struggles with very vague ones. One user said it helped them write down rules they already had in their head, a bit like generating an [[agents-md|AGENTS.md]] automatically.",
+    "A second study had developers use a [[coding-agent|coding assistant]] that intervenes during and after their work for five days; the slides report 229 interactions, out of 5,732 moments where it could have stepped in.",
+    "[[ux-agent|Usability]] ratings were strong (for example, 93% found it quick to learn), and the slides chart engagement by intervention type (iterating on code, [[code-review|code review]]) across the days; see the video for details.",
+    "Summary: human-AI guidelines from over twenty years ago still apply, agents raise new problems, and proactive design is one promising but delicate route to better [[ux-agent|agent UX]]."
+   ]
+  },
+  {
+   "title_zh": "从交互中学习：大多数对话没有明确评分",
+   "title_en": "Learning from interaction: most sessions get no explicit feedback",
+   "pages": [
+    41,
+    48
+   ],
+   "points_zh": [
+    "Agent 之前，从人类反馈学习（如 [[rlhf|RLHF]]）通常是让人在两个回答里选一个更好的；Agent 时代比较的是两条完整的[[trajectory|轨迹]]，而且重点变成“任务有没有完成”。",
+    "问题在于，绝大多数交互用户根本不打分，没有明确的[[reward|奖励]]信号。以往方法会找其他替代指标，讲者的想法是：能不能把这些没有标签的交互也用起来？",
+    "一个编程 Agent 由模型、[[memory|记忆]]、推理和规划等部件组成，部署后真正想知道的是：改哪个部件对用户满意度影响最大？这就是一个[[evaluation|评测]]问题。"
+   ],
+   "points_en": [
+    "Before agents, learning from human feedback (as in [[rlhf|RLHF]]) usually meant picking the better of two responses; in the agent era you compare whole [[trajectory|trajectories]], and the focus becomes whether the task got done.",
+    "The catch: most interactions never receive an explicit rating, so there is no clear [[reward|reward]] signal. Earlier work looked for proxy signals; the speaker asks whether the unlabeled interactions themselves can be used.",
+    "A coding agent is built from a model, [[memory|memory]], reasoning and planning, and more. After deployment the real question is which change moves user satisfaction most, which is an [[evaluation|evaluation]] problem."
+   ]
+  },
+  {
+   "title_zh": "PULSE：用少量评分加大量无标签交互比较设计",
+   "title_en": "PULSE: comparing designs with a few ratings and many unlabeled sessions",
+   "pages": [
+    50,
+    58
+   ],
+   "points_zh": [
+    "思路：先训练一个模型，从交互[[trajectory|记录]]预测用户会打几分；再用一种统计方法（预测驱动推断），把少量真实评分和大量预测评分结合起来，估计设计 A 和设计 B 的差距。",
+    "类比：民调只问了几百人，但手上有几万人的消费记录。用记录预测态度，再用那几百个真实回答去校正预测的偏差，结论会更稳。不完全的地方是：预测模型越差，能省下的样本就越少。",
+    "交互记录很复杂，所以预测时会先提炼特征，比如用户情绪、Agent 是否漏了[[unit-test|测试]]、是否提交了代码。幻灯片说这样比直接喂原始记录的基线相关性高出 26% 以上。",
+    "在真实平台上对超过 1.5 万用户做了几个月实验：换 [[llm|模型]]影响最大（约 6–8%），换推理策略约 3%，削减[[memory|记忆]]没有显著差别；置信区间最多缩小 40%。",
+    "实践启示：编程任务的评测可以加一列“隐式信号”（返工次数、用户是否补充了要求），把它当成[[rubric|评分维度]]之一。"
+   ],
+   "points_en": [
+    "The idea: train a model that predicts a user's rating from the session [[trajectory|trajectory]], then use a statistical method (prediction-powered inference) to combine a few real ratings with many predicted ones when estimating the gap between design A and design B.",
+    "Analogy: a poll asked only a few hundred people, but you have purchase records for tens of thousands. Predict opinions from the records, then use the real answers to correct the predictions' bias. Where it breaks: the worse the predictor, the less you save.",
+    "Session logs are complex, so the predictor first extracts features such as user sentiment, whether the agent skipped [[unit-test|testing]], and whether it committed code. The slides report over 26% better correlation than baselines fed the raw log.",
+    "On a real platform with over 15k users over several months: changing the [[llm|LLM]] had the largest effect (about 6–8%), changing the reasoning strategy about 3%, and cutting [[memory|memory]] showed no significant difference; confidence intervals shrank by up to 40%.",
+    "In practice: a coding-task eval could add a column of implicit signals (how often work had to be redone, whether the user added requirements) as one [[rubric|rubric]] dimension."
+   ]
+  },
+  {
+   "title_zh": "隐式信号也能用来训练模型",
+   "title_en": "Implicit signals can train models too",
+   "pages": [
+    59,
+    63
+   ],
+   "points_zh": [
+    "同样的隐式信号除了比较设计，还能用于模型开发，比如训练一个 [[critic|评论家模型]]来判断轨迹好坏。讲义只有标题，具体效果看视频。",
+    "幻灯片引用了一段描述“实时 [[rl|强化学习]]”的文字：把最新模型版本的海量使用记录浓缩成[[reward|奖励]]信号，再据此调整权重。出处讲义没写明。",
+    "小结三点：从反馈中学习，重心应放在任务到底完成没有；清楚的成功标签很少时，那些没人打分的对话值得深挖；同一批信号既能改进 [[harness|harness]]，也能改进模型权重。"
+   ],
+   "points_en": [
+    "Beyond comparing designs, the same implicit signals can feed model development, for example training a [[critic|critic model]] that judges trajectories. The slide has only a title, so see the video for results.",
+    "The slides quote a description of 'real-time [[rl|RL]]': boil the latest model version's massive usage down into [[reward|reward]] signals, then adjust the weights. The slide text does not name the source.",
+    "Three takeaways: feedback learning should center on whether the task actually got done; when clear success labels are rare, the unrated sessions are worth mining; and the same signals can improve both the [[harness|harness]] and the model weights."
+   ]
+  },
+  {
+   "title_zh": "下游影响：效率更高，理解更差",
+   "title_en": "Downstream effects: more productive, less understanding",
+   "pages": [
+    64,
+    80
+   ],
+   "points_zh": [
+    "只看自动完成率不够。研究先比较了“副驾驶”式助手和全自主 [[coding-agent|编程 Agent]] 对效率和体验的影响，然后专门测量用户对代码的理解。",
+    "实验分三步：用 Agent 或聊天机器人做一个网站并通过[[unit-test|测试]]；用一个 [[agent|Agent]] 根据每个人实际提交的代码现场生成个性化测验题，考记忆、作者归属和代码用途；最后不用 AI 自己扩展三个新需求。",
+    "结果：用 [[coding-agent|Agent]] 的人效率更高，但测验暴露出理解很差；他们在扩展环节略好一点，主要也是因为起点更高。",
+    "理解得好的用户有共同做法：别偷懒写含糊的[[prompt|提示词]]、用技术语言描述；真的去读代码；追求更简单、更少行的代码。",
+    "另一个发现（幻灯片对比了在两类代码上续写的解决率）提示：在 Agent 写的代码上继续开发，可能比在人写的代码上更难。原因是 Agent 倾向加更多行，尤其是输入校验和错误处理，后续代码又没接好。冗长的代码连 Agent 自己也受害，这也是 [[code-review|代码评审]]时要盯的点。"
+   ],
+   "points_en": [
+    "Autonomous completion rates are not enough. The study first compared copilot-style assistants with fully autonomous [[coding-agent|coding agents]] on productivity and experience, then measured how well users understood their code.",
+    "Three steps: build a website that passes [[unit-test|tests]] using an agent or a chatbot; take quizzes that an [[agent|agent]] generates on the fly from each person's actual code, covering memory, authorship and purpose; then extend the site with three new requirements without AI.",
+    "Results: [[coding-agent|agent]] users were more productive, but the quizzes exposed poor understanding; they did slightly better on extension, mostly because they started from higher accuracy.",
+    "Users who understood well shared habits: avoid lazy [[prompt|prompts]] and use technical terms; actually read the code; aim for simpler code with fewer lines.",
+    "A related finding (the slide compares resolve rates when building on each kind of code) suggests agent-written code is harder to build on than human code. Agents tend to add more lines, especially input validation and error handling that later code does not handle properly. Verbose code hurts agents too, which is worth watching in [[code-review|code review]]."
+   ]
+  },
+  {
+   "title_zh": "培养会用 Agent 的人",
+   "title_en": "Training people to use agents well",
+   "pages": [
+    81,
+    89
+   ],
+   "points_zh": [
+    "讲者举了“前线部署工程师”这类新岗位，并设计了一个项目：用 AI 帮人学会用 AI，学员按这个岗位的各方面工作接受考核，作品用一套综合 [[rubric|评分细则]]打分。",
+    "幻灯片显示学员有进步，用 [[claude-code|Claude Code]] 的进步更大；进步并不是匀速的，善于想办法的学员借助 Agent 有时会突飞猛进。具体数字讲义未给。",
+    "全课小结：评价 Agent 要看它对使用者产生了什么影响，不能只看自动[[evaluation|评测]]分数；改用 Agent 可能削弱人对代码的掌握，也让这些代码更难被人和 Agent 接着改；有针对性的培训能扭转新手的使用习惯。"
+   ],
+   "points_en": [
+    "The speaker points to new roles such as forward-deployed engineers and describes a program that uses AI to teach people to use AI: learners are assessed on all parts of the role and their work is graded with a holistic [[rubric|rubric]].",
+    "The slides show learners improved, more so with [[claude-code|Claude Code]]; progress was uneven rather than steady, and inventive learners sometimes jumped far ahead with agents. The slide text gives no exact numbers.",
+    "Lecture summary: judge agents by what happens to their users, not only by automatic [[evaluation|eval]] scores; moving to agents can weaken people's grasp of their code and make that code harder for both people and agents to extend; and targeted training can redirect how beginners use agents."
+   ]
+  }
+ ],
+ "key_terms": [
+  "human-agent",
+  "human-in-the-loop",
+  "ux-agent",
+  "theory-of-mind",
+  "evaluation",
+  "critic",
+  "trajectory",
+  "coding-agent",
+  "rlhf",
+  "code-review"
+ ],
+ "check_zh": [
+  "用咖啡店的例子讲清楚：为什么“最终报告有洞见”不足以说明一个数据分析 Agent 做得好？",
+  "PULSE 为什么能用少量真实评分加大量无标签交互，得出比只用真实评分更窄的置信区间？它依赖什么前提？",
+  "理解力实验发现了什么矛盾？如果一个团队想避免掉进这个坑，会在使用 Agent 的流程里加哪两条规则？"
+ ],
+ "check_en": [
+  "Using the coffee-shop example, explain why an insightful final report is not enough to say a data-science agent did well.",
+  "How can PULSE combine a few real ratings with many unlabeled sessions to get tighter confidence intervals than real ratings alone? What does it depend on?",
+  "What tension did the comprehension study find? If a team wanted to avoid falling into it, which two rules would it add to how it uses agents?"
+ ],
+ "watch_zh": "最值得暂停的是第 50–58 页（PULSE 的思路和真实平台结果）和第 69–80 页（理解力实验与 Agent 代码难以续写）。第 51 页的公式可以先略过，抓住“预测再校正”的直觉即可；第 19–23 页文字很少，视频里可快速浏览。",
+ "watch_en": "Pause on pages 50–58 (the PULSE idea and real-platform results) and 69–80 (the comprehension study and why agent code is harder to build on). You can skip the formula on page 51 and keep the 'predict, then correct' intuition; pages 19–23 have little text and can be skimmed."
+}

@@ -1,0 +1,223 @@
+{
+ "code": "13a",
+ "tldr_zh": "上节课是整条整条地多跑再挑，这节课（JY Koh）讲结构化搜索：保存一批“半成品”，每次挑一个最有希望的往下展开。课程从经典树搜索和 AlphaGo 讲到语言上的 Tree of Thoughts，再到在真实网页里搜索、用世界模型先想象后行动，最后讲把任务拆开并行交给子 Agent，以及并行能省多少时间受关键路径限制。",
+ "tldr_en": "Last lecture sampled whole attempts and picked one; this lecture (JY Koh) covers structured search: keep a frontier of partial solutions and expand the most promising one at a time. It runs from classic tree search and AlphaGo to Tree of Thoughts over language, search inside real websites, world models that imagine before acting, and finally decomposing tasks across parallel sub-agents, where the speedup is capped by the critical path.",
+ "why_zh": "CAID 让多个工程师 Agent 各自在隔离的代码副本里改、最后合并再跑集成测试，这是并行编程 Agent 的常见架构；“回溯在有副作用的环境里很贵”也解释了为什么 Agent 评测每次都要从干净状态开始。拆任务交给子 Agent 时，第 74 页的关键路径原理能帮你判断并行到底值不值。",
+ "why_en": "CAID has several engineer agents each edit an isolated copy of the code, then merges and runs integration tests, a common architecture for parallel coding agents. The point that backtracking is expensive when actions have side effects explains why agent evals should start every run from a clean state. And when you split work across sub-agents, the critical-path idea on page 74 tells you whether parallelism is worth it.",
+ "sections": [
+  {
+   "title_zh": "从“整条重来”到“结构化搜索”：DFS 与 BFS",
+   "title_en": "From whole attempts to structured search: DFS and BFS",
+   "pages": [
+    2,
+    7
+   ],
+   "points_zh": [
+    "上节课的做法是每次都跑完整个任务再挑；[[tree-search|树搜索]]则保存一批部分解（叫“前沿”），每次决定展开哪一个。",
+    "本课五个部分：搜索与学习、语言上的搜索、在真实环境里搜索、[[world-model|世界模型]]、[[task-decomposition|任务拆解]]与并行。",
+    "AI 里的搜索历史很长：从国际象棋和最短路径算法，到剪枝让深蓝击败卡斯帕罗夫，再到 AlphaGo 用神经网络引导搜索。今天换成[[llm|语言模型]]来提议“想法”和[[action|工具动作]]。",
+    "深度优先（DFS）一条路走到底再[[backtrack|回退]]，前沿像一摞盘子，后放的先拿；广度优先（BFS）先把同一层看完，前沿像排队，先来先走。"
+   ],
+   "points_en": [
+    "Last lecture ran the whole task each time and then picked one; [[tree-search|tree search]] keeps a set of partial solutions (the frontier) and decides which one to expand next.",
+    "The five parts: how search feeds learning, searching through text, searching in live environments, [[world-model|world models]], and [[task-decomposition|task decomposition]] with parallelism.",
+    "Search has a long history in AI: chess and shortest-path algorithms, pruning that let Deep Blue beat Kasparov, then AlphaGo using neural networks to guide search. Now [[llm|language models]] propose the thoughts and [[action|tool actions]].",
+    "Depth-first search (DFS) follows one branch to the end, then [[backtrack|backtracks]]; its frontier is a stack, last in first out. Breadth-first search (BFS) finishes a whole level first; its frontier is a queue, first in first out."
+   ]
+  },
+  {
+   "title_zh": "蒙特卡洛树搜索与“搜索变成训练数据”",
+   "title_en": "Monte Carlo tree search, and search as training data",
+   "pages": [
+    8,
+    15
+   ],
+   "points_zh": [
+    "蒙特卡洛树搜索（MCTS）反复做四件事：按当前[[policy|策略]]和访问次数选一条分支，展开叶子节点，用[[value-function|价值网络]]估计这里的胜算，再回到根部开始下一轮。树上每个节点是一个局面，每条边是一步棋。",
+    "专家迭代：神经网络策略引导搜索，搜索找到更好的决策，再拿这些决策训练策略。更强的规划器变成了训练数据，有点像 [[distillation|蒸馏]]。",
+    "AlphaGo Zero 每一步棋都做搜索，记录访问次数和最终胜负，用来训练[[policy|策略]]和[[value-function|价值]]两部分，再靠自我对弈循环提升。",
+    "为什么棋类特别适合：棋盘状态紧凑、有精确又便宜的模拟器、合法走法能列举、胜负没有歧义。换成语言模型，这四点几乎都不成立：状态有历史和隐藏信息、[[action|动作]]是生成的文字、任务成败（[[reward|奖励]]）常常说不清。"
+   ],
+   "points_en": [
+    "Monte Carlo tree search (MCTS) repeats four steps: choose a branch using the current [[policy|policy]] and visit counts, expand a leaf, estimate its worth with a [[value-function|value network]], then start another pass from the root. Each node is a situation and each edge a move.",
+    "Expert iteration: a neural policy guides search, search finds better decisions, and those decisions train the policy. The stronger planner becomes training data, much like [[distillation|distillation]].",
+    "AlphaGo Zero searches at every move, records visit counts and the final result, trains its [[policy|policy]] and [[value-function|value]] parts on them, and improves through self-play.",
+    "Why board games fit so well: compact state, an exact and cheap simulator, enumerable legal moves, and an unambiguous result. For language models almost none hold: state carries history and hidden information, [[action|actions]] are generated text, and task success (the [[reward|reward]]) is often fuzzy."
+   ]
+  },
+  {
+   "title_zh": "语言上的搜索：Tree of Thoughts 与 Graph of Thoughts",
+   "title_en": "Search over language: Tree of Thoughts and Graph of Thoughts",
+   "pages": [
+    16,
+    26
+   ],
+   "points_zh": [
+    "Tree of Thoughts（ToT）把一道题拆成多步“想法”，每步生成几个候选、让 LLM 评估哪些有希望，走进死胡同就[[backtrack|回退]]换一条。幻灯片用“24 点”游戏演示。",
+    "ToT 把三件事分开：生成想法、评估想法、选择下一个展开的分支。前沿、控制器、启发式评分各司其职，是一种显式的[[tree-search|树搜索]]。",
+    "幻灯片引用原论文：在 100 道难的 24 点题上，同一个 GPT-4，普通[[chain-of-thought|思维链]]只有 4%，100 次采样投票约 9%，ToT（广度 5）达到 74%。注意各方法花的推理预算不同。",
+    "Graph of Thoughts（GoT）允许分支合并：比如把两段分别排好序的列表合成一段。幻灯片报告在 128 个数排序上，GoT 比 ToT 的中位错误低约 62%。",
+    "附录（第 83 页）说明了一个细节：ToT 的评估器（一个 [[llm-judge|LLM 评委]]）把“肯定 / 可能 / 不可能”映射成手工设定的权重，不是真正的概率。"
+   ],
+   "points_en": [
+    "Tree of Thoughts (ToT) breaks a problem into steps of 'thoughts', generates several candidates per step, has the LLM judge which look promising, and [[backtrack|backtracks]] out of dead ends. The slides use the Game of 24 as the example.",
+    "ToT separates three choices: generating thoughts, evaluating them, and picking the next branch to expand. Frontier, controller and heuristic each have a job, making it an explicit [[tree-search|tree search]].",
+    "Per the original paper as cited on the slide: on 100 hard Game of 24 problems with the same GPT-4, plain [[chain-of-thought|chain of thought]] got 4%, 100-sample voting about 9%, and ToT with breadth 5 reached 74%. Note the methods use different inference budgets.",
+    "Graph of Thoughts (GoT) lets branches merge, for example combining two separately sorted lists. The slides report about 62% lower median error than ToT on sorting 128 numbers.",
+    "An appendix detail (page 83): ToT's evaluator (an [[llm-judge|LLM judge]]) maps labels like 'sure / likely / impossible' to hand-picked weights, not true probabilities."
+   ]
+  },
+  {
+   "title_zh": "Stream of Search：把整个搜索过程写成文字来训练",
+   "title_en": "Stream of Search: train on the whole search process as text",
+   "pages": [
+    27,
+    32
+   ],
+   "points_zh": [
+    "Stream of Search（SoS）把一次搜索的全过程，包括走错、发现无解、退回上一步，都写成一长串文字，让模型照着逐个 [[token|Token]] 学。",
+    "关键在于失败也留在训练目标（[[loss|损失函数]]）里：模型学到的不只是正确路径，还有“发现不对就[[backtrack|退回去]]”的动作。",
+    "幻灯片的数据：用 12 种 DFS / BFS 启发式策略生成 50 万条[[synthetic-data|合成]]轨迹（约 57% 成功），从零训练一个 2.5 亿参数的小模型。",
+    "结果：只学最优路径约 26%，学完整搜索轨迹约 51%；再用自我改进（只保留验证过的轨迹）或[[reward|奖励]]优化继续训练，可到 55–57% 左右。",
+    "启示：给模型看“怎么找到答案”比只看“答案是什么”更有用，这和 [[sft|SFT]] 数据该怎么选直接相关。"
+   ],
+   "points_en": [
+    "Stream of Search (SoS) writes an entire search process as one long text, including wrong turns, 'no solution' checks and moves back up the tree, and trains the model on it [[token|token]] by token.",
+    "The key is that failures stay in the training target (the [[loss|loss]]): the model learns not only the correct path but the act of noticing a mistake and [[backtrack|going back]].",
+    "Slide figures: 12 heuristic DFS/BFS strategies generate 500,000 [[synthetic-data|synthetic]] traces (about 57% succeed), used to train a 250M-parameter model from scratch.",
+    "Results: training only on optimal paths gives about 26%, on full search traces about 51%; further training with self-improvement (keep verified traces) or [[reward|reward]] optimization reaches roughly 55–57%.",
+    "Lesson: showing a model how an answer was found beats showing only the answer, which bears directly on how to pick [[sft|SFT]] data."
+   ]
+  },
+  {
+   "title_zh": "在真实环境里搜索：动作会改变世界",
+   "title_en": "Search inside real environments: actions change the world",
+   "pages": [
+    33,
+    42
+   ],
+   "points_zh": [
+    "[[environment-grounded|基于真实环境的搜索]]让每次展开都真的执行动作、拿到新[[observation|观察]]。例如 DeepSeek-Prover 让 Lean 检查证明，出错就截断到最后一个被接受的状态再续写。",
+    "网页例子：找可退款的酒店。打开 A 发现不可退，想看 B 就得回到结果页；浏览器后退不一定够，往往要[[backtrack|重置环境]]、重放之前的动作。",
+    "幻灯片显示搜索确实有用：5 步网页 Agent 在 VisualWebArena 上从约 19% 升到 26%，在 [[webarena|WebArena]] 上从 15% 升到约 19%。",
+    "代价有三：动作会真的改变世界的状态；[[backtrack|回溯]]不一定能完全恢复（比如服务器上还有隐藏状态）；每个分支都多出工具调用和等待。",
+    "最典型的坑：点了“提交订单”再按后退，页面回到了结账表单，但服务器上订单已经存在。这就是编程 Agent 应该跑在 [[sandbox|沙箱]]或隔离的代码副本里的原因。"
+   ],
+   "points_en": [
+    "[[environment-grounded|Environment-grounded search]] actually executes each expansion and gets a new [[observation|observation]]. DeepSeek-Prover, for instance, has Lean check the proof and, on an error, truncates back to the last accepted state and continues.",
+    "Web example: find a refundable hotel. Hotel A turns out non-refundable; to try B you must get back to the results page, and the browser's back button may not be enough, so you often [[backtrack|reset]] and replay the earlier actions.",
+    "The slides show search helps: 5-step web agents go from about 19% to 26% on VisualWebArena and from 15% to about 19% on [[webarena|WebArena]].",
+    "Three costs: actions really change the world; [[backtrack|backtracking]] may not fully restore it (hidden server state, for one); and every branch adds tool calls and waits.",
+    "The classic trap: submit an order, press back, and the page shows the checkout form again, but the order already exists on the server. That is why coding agents should run in a [[sandbox|sandbox]] or an isolated copy of the code."
+   ]
+  },
+  {
+   "title_zh": "世界模型：先想象，再行动",
+   "title_en": "World models: imagine before acting",
+   "pages": [
+    43,
+    54
+   ],
+   "points_zh": [
+    "[[verifier|验证器]]看真实执行结果判断对错；[[world-model|世界模型]]则在动手之前预测“做这个动作后世界会变成什么样”。",
+    "WebDreamer：在网店里找 512 GB 硬盘时，先让 [[llm|LLM]] 想象点击各个入口后页面会怎样，给每条想象路径打分，只真正执行分最高的一步，然后根据真实页面重新[[planning|规划]]。",
+    "想得越远（[[planning|规划]]视野越长）不一定越好：幻灯片指出想象多步时[[world-model|世界模型]]的误差会累积，想象中的下一个按钮可能根本不存在，所以主实验只往前看一步。",
+    "另一类做法：Meta 的 CWM 是一个 32B [[open-weights|开放权重]]模型，训练它预测每行 Python 怎么改变变量、每条命令在 Docker [[sandbox|容器]]里输出什么；还有方法让 LLM 直接写出一段可执行的模拟器代码。",
+    "三种表示各有风险：自然语言描述可能“听起来对但其实错”；学来的执行动态会有预测误差；写成代码的规则一旦写错，就成了一个跑得飞快的错误模拟器。评判标准是它能否帮 Agent 做出更好的选择。"
+   ],
+   "points_en": [
+    "A [[verifier|verifier]] judges real execution results; a [[world-model|world model]] predicts, before acting, what the world will look like after an action.",
+    "WebDreamer: to find a 512 GB disk in a web store, the [[llm|LLM]] first imagines what each click would show, scores each imagined path, executes only the best step for real, then [[planning|replans]] from the actual page.",
+    "Looking further ahead (a longer [[planning|planning]] horizon) is not always better: the slides note [[world-model|world-model]] errors accumulate over imagined steps, and an imagined next button may not exist, so the main experiments look only one step ahead.",
+    "Other routes: Meta's CWM is a 32B [[open-weights|open-weights]] model trained to predict how each Python line changes variables and what each command outputs in a Docker [[sandbox|container]]; other methods have the LLM write executable simulator code directly.",
+    "Each representation has a risk: natural-language predictions can sound right but be wrong; learned execution dynamics make prediction errors; and a wrong rule written as code becomes a fast, wrong simulator. The test is whether predictions improve the agent's choices."
+   ]
+  },
+  {
+   "title_zh": "递归拆解：RLM 与 RAO",
+   "title_en": "Recursive decomposition: RLM and RAO",
+   "pages": [
+    55,
+    64
+   ],
+   "points_zh": [
+    "上节课是多个候选做同一件事再挑一个（[[best-of-n|Best-of-N]]）；这里是把任务[[task-decomposition|拆成]]互补的子任务，最后把结果合起来。",
+    "[[rlm|递归语言模型]]（RLM）把超长输入当作外部数据放进一个 Python 环境，根模型写代码去查看、筛选、切分，再把挑出的片段交给子调用处理，不必把全文塞进[[context-window|上下文窗口]]。",
+    "幻灯片数据：在 600 万到 1100 万 Token 的 BrowseComp-Plus 上，GPT-5 直接读会超出上下文，[[compaction|压缩]]约 70.5%，RLM 深度 1 约 91%。但深度不是越深越好：在 CodeQA 上，只用代码环境 66%，递归到深度 3 反而降到 44%。",
+    "RAO 用训练让模型学会何时、如何把子任务派给自己的副本（[[sub-agent|子 Agent]]）。分支互不依赖的任务（如合成配方）能明显提速；后一步依赖前一步结果的任务（如多跳网页调研），派活反而更慢。"
+   ],
+   "points_en": [
+    "Last lecture had several candidates do the same job and picked one ([[best-of-n|Best-of-N]]); here the task is [[task-decomposition|split]] into complementary subtasks whose results are combined.",
+    "A [[rlm|recursive language model]] (RLM) puts a very long input into a Python environment as external data; the root model writes code to inspect, filter and split it, then hands selected snippets to sub-calls, so the full text never has to fit in the [[context-window|context window]].",
+    "Slide figures: on BrowseComp-Plus with 6–11M tokens, direct GPT-5 overflows its context, [[compaction|compaction]] gets about 70.5%, and RLM at depth 1 about 91%. Deeper is not always better: on CodeQA the code environment alone scored 66%, but recursion depth 3 dropped to 44%.",
+    "RAO trains a model to learn when and how to delegate subtasks to copies of itself ([[sub-agent|sub-agents]]). Tasks with independent branches (crafting recipes) speed up a lot; tasks where each step depends on the last (multi-hop web research) actually got slower with delegation."
+   ]
+  },
+  {
+   "title_zh": "依赖图与并行：LLMCompiler、MACU、CAID",
+   "title_en": "Dependency graphs and parallelism: LLMCompiler, MACU, CAID",
+   "pages": [
+    65,
+    74
+   ],
+   "points_zh": [
+    "LLMCompiler 把任务画成[[dependency-graph|依赖图]]，哪个子任务的输入备齐了就派出去执行，像编译器调度指令。",
+    "MACU 用一个管理者 Agent 做[[planning|规划]]，维护可修改的任务图：比如规划行程时，比较航班、酒店、天气三件事可以交给不同的[[sub-agent|子 Agent]]同时做，最后汇总再修改计划。幻灯片显示在长任务 Odysseys 上成功率从 8.5% 升到 34%，耗时也更短；但在 Online-Mind2Web 上成功率小幅提升、耗时反而变长。",
+    "CAID 用于软件工程：中央管理者把活分给多个工程师 Agent，每人在自己的 git worktree 里改，然后合并提交、跑集成测试。这是一种典型的 [[multi-agent|多智能体]][[orchestration|编排]]。",
+    "两者的共同难点是交接：后面的子任务需要的状态（包括[[context-management|上下文]]）必须完整传下去。MACU 的风险是上下文缺失或状态不兼容，CAID 的风险是合并冲突和集成被破坏。",
+    "并行的上限由关键路径决定（阿姆达尔定律）：最长的那条[[dependency-graph|依赖链]]加上协调开销，决定了最快能多快。多开几个[[sub-agent|子 Agent]]不会让必须串行的部分变短。"
+   ],
+   "points_en": [
+    "LLMCompiler draws the task as a [[dependency-graph|dependency graph]] and dispatches each subtask as soon as its inputs are ready, like a compiler scheduling instructions.",
+    "MACU has a manager agent do the [[planning|planning]] and maintain an editable task graph: when planning a trip, comparing flights, hotels and weather can go to different [[sub-agent|sub-agents]] at once, then results are combined and the plan revised. The slides show success on the long Odysseys tasks rising from 8.5% to 34% with less time; on Online-Mind2Web success rose slightly while time went up.",
+    "CAID targets software engineering: a central manager assigns work to several engineer agents, each editing in its own git worktree, then merges the commits and runs integration tests. It is a typical case of [[multi-agent|multi-agent]] [[orchestration|orchestration]].",
+    "The shared difficulty is the handoff: whatever state later subtasks need, including [[context-management|context]], must be passed on intact. MACU risks missing context or incompatible state; CAID risks merge conflicts and broken integration.",
+    "Parallelism is capped by the critical path (Amdahl's law): the longest [[dependency-graph|dependency chain]] plus coordination overhead sets the best possible time. More [[sub-agent|sub-agents]] do not shorten the parts that must run in order."
+   ]
+  },
+  {
+   "title_zh": "总结：为什么 AlphaZero 的成功难以照搬",
+   "title_en": "Summary: why AlphaZero's success is hard to transfer",
+   "pages": [
+    75,
+    80
+   ],
+   "points_zh": [
+    "围棋的一步棋可以反复回访，身份不变；语言里每次生成的“想法”都可能是新的，[[tree-search|搜索树]]会无限分叉。",
+    "看起来合理的想法不一定有用：局部正确的一步可能对最终解没有推进。多搜一轮换来的提升，得比多花的[[cost|成本]]更值。",
+    "[[environment-grounded|在环境里搜索]]：真实动作给真实[[observation|反馈]]，但要算上恢复的代价；看起来一样的页面，背后服务器的状态可能已经不同。",
+    "[[world-model|世界模型]]要看它能否改善决策，而且预测误差会随步数累积；[[task-decomposition|拆解]]与并行要只传必要的上下文，把集成当作一项正式任务，并记住关键路径的限制。"
+   ],
+   "points_en": [
+    "A Go move can be revisited and keeps its identity; in language, every generated thought may be new, so the [[tree-search|search tree]] branches without end.",
+    "Plausible is not the same as useful: a locally correct step may not advance the final solution. The gain from searching more has to outweigh the extra [[cost|cost]].",
+    "[[environment-grounded|Search in environments]]: real actions give real [[observation|feedback]], but count the cost of recovery, since two identical-looking pages may sit on top of different server states.",
+    "[[world-model|World models]] should be judged by whether they improve decisions, and their errors compound over steps; [[task-decomposition|decomposition]] should pass only the needed context, treat integration as a real task, and respect the critical-path limit."
+   ]
+  }
+ ],
+ "key_terms": [
+  "tree-search",
+  "backtrack",
+  "environment-grounded",
+  "world-model",
+  "task-decomposition",
+  "dependency-graph",
+  "rlm",
+  "sub-agent",
+  "value-function",
+  "multi-agent"
+ ],
+ "check_zh": [
+  "为什么 AlphaGo 那套“搜索 + 学习”在棋类里很好用，搬到语言模型 Agent 上就难了？至少说出三点区别。",
+  "用“提交订单再按后退”的例子讲清楚：为什么在真实环境里做树搜索比在棋盘上贵，这对回放式的 Agent 评测意味着什么？",
+  "你打算把一个大需求拆给三个子 Agent 并行做。根据 RAO 和关键路径的结论，什么情况下这样做会更快，什么情况下反而更慢？"
+ ],
+ "check_en": [
+  "Why does AlphaGo's 'search plus learning' work so well in board games but struggle with language-model agents? Name at least three differences.",
+  "Using the 'submit an order, then press back' example, explain why tree search in a real environment costs more than on a board, and what that means for replay-style agent evals.",
+  "You plan to split a big feature across three sub-agents in parallel. Based on RAO and the critical-path point, when would that be faster, and when slower?"
+ ],
+ "watch_zh": "最值得暂停的是第 37–42 页（真实环境里回溯的代价）和第 71–74 页（CAID 的隔离副本方案与关键路径），和实际使用编程 Agent 最相关。第 6–12 页的 DFS/BFS/MCTS 动画如果已熟悉可以快进；第 82 页之后是附录，需要时再查。",
+ "watch_en": "Pause on pages 37–42 (the cost of backtracking in real environments) and 71–74 (CAID's isolated-copy setup and the critical path), which matter most for real coding-agent use. Skip the DFS/BFS/MCTS animations on pages 6–12 if you know them; pages 82 onward are an appendix to consult as needed."
+}
