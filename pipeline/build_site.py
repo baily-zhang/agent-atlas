@@ -172,7 +172,7 @@ def write_edition(out, wrap, edition=None):
     if edition:
         body = body.replace('<script src="https://cdn.jsdelivr.net', '<script>window.ATLAS_EDITION = "%s";</script>\n<script src="https://cdn.jsdelivr.net' % edition, 1)
     if wrap:
-        body = '<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>[hidden]{display:none!important}</style></head><body>\n' + body + "\n</body></html>\n"
+        body = '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>[hidden]{display:none!important}</style></head><body>\n' + body + "\n</body></html>\n"
     open(f"{out}/index.html", "w").write(body)
 
 

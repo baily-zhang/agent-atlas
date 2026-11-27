@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>[hidden]{display:none!important}</style></head><body>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>[hidden]{display:none!important}</style></head><body>
 <title>Agent Atlas</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 fill=%22%23b1121c%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%225%22 fill=%22%23fff%22/%3E%3Ccircle cx=%227%22 cy=%229%22 r=%222%22 fill=%22%23fff%22/%3E%3Ccircle cx=%2225%22 cy=%2224%22 r=%222.5%22 fill=%22%23fff%22/%3E%3C/svg%3E">
@@ -404,7 +404,7 @@ function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function
 function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || "null"); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
 
 var D = { terms: [], byId: {}, lectures: [], byCode: {}, papers: {}, cooc: [], meta: {} };
-var S = { view: "watch", lang: store("atlas-lang") || "zh", lec: null, term: null, embed: false,
+var S = { view: "watch", lang: store("atlas-lang") || "en", lec: null, term: null, embed: false,
   mods: null, minFreq: 0, sizeBy: "combo", showLec: false, onlyGap: false, lecFilter: "", sort: { k: "combo", d: -1 }, rankMod: null, rankStatus: "" };
 var P = { t: {}, s: {}, l: {}, q: {}, n: {}, tn: {}, g: "", w: {}, log: [] }; // progress: term status 1/2, star, lecture watched, check question
 
@@ -1120,7 +1120,7 @@ function boot(data) {
 function load(name) { return fetch(name).then(function (r) { if (!r.ok) throw new Error(name + " " + r.status); return r.json(); }); }
 Promise.all([load("data/terms.json"), load("data/lectures.json"), load("data/meta.json"), load("data/papers.json")]).then(function (a) {
   boot({ terms: a[0], lectures: a[1], meta: a[2], papers: a[3], cooc: a[2].cooc });
-}).catch(function (e) { $("#v-watch").hidden = false; $("#v-watch").innerHTML = '<p class="empty">数据没加载出来：' + esc(e.message) + "。如果是直接双击打开的本地文件，请用 <code>make serve</code> 启动本地服务器。</p>"; });
+}).catch(function (e) { $("#v-watch").hidden = false; $("#v-watch").innerHTML = '<p class="empty">Data failed to load: ' + esc(e.message) + '. If you opened the file directly, run <code>make serve</code> instead. / 数据没加载出来，请用 <code>make serve</code> 启动本地服务器。</p>'; });
 })();
 </script>
 
