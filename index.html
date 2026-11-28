@@ -170,6 +170,8 @@ main { position: relative; overflow: hidden; display: grid; grid-template-column
 .btn:hover { border-color: var(--ink); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .btn[aria-pressed="true"] { border-color: var(--good); color: var(--good); }
+.lec.has-player { max-width: 1320px; }
+.lec.has-player > :not(.player):not(.actions):not(.watchbox):not(.eyebrow):not(h1):not(.note) { max-width: 900px; }
 .player { aspect-ratio: 16/9; max-width: 100%; overflow: hidden; border: var(--bw) solid var(--line); background: #000; margin-bottom: 18px; }
 .player iframe { width: 100%; height: 100%; border: 0; }
 .tldr { font-size: 19px; line-height: 1.6; margin: 0 0 12px; max-width: 68ch; }
@@ -702,6 +704,7 @@ function renderLecture(lec) {
   }
   h += '<p class="foot">' + L("本页笔记、解释为 AI 根据公开课件改写的原创内容，非官方；幻灯片与录像版权归课程讲者所有，这里只做链接。", "Notes and explanations are original AI-written paraphrases, unofficial. Slides and recordings belong to the instructors and are only linked here.") + "</p>";
   el.innerHTML = h;
+  el.classList.toggle("has-player", !!(S.embed && lec.video && canEmbed));
   var eb = $("#embedBtn"); if (eb) eb.onclick = function () { S.embed = !S.embed; renderLecture(lec); };
   wireWatch(lec);
   var sb = $("#slideBtn"); if (sb) sb.onclick = function () { S.slides = !S.slides; S.slidePage = S.slidePage || 1; renderLecture(lec); };
@@ -733,7 +736,7 @@ function strip(lec) {
 function watchPct(l) { var w = P.w[l.code]; if (!w || !l.dur || !w.max) return ""; return " " + Math.min(100, Math.round(100 * w.max / l.dur)) + "%"; }
 function logW(code, a, p, q) {
   var now = Date.now(), last = P.log[P.log.length - 1];
-  if (a === "play" && last && last.c === code && last.a === "play" && now - last.t < 30 * 60000) { last.q = p; last.t = now; }
+  if (a === "play" && last && last.c === code && last.a === "play" && now - last.t < 30 * 60000) { last.q = Math.round(q != null ? q : p); last.t = now; }
   else P.log.push({ c: code, a: a, t: now, p: Math.round(p || 0), q: Math.round(q || p || 0) });
   if (P.log.length > 300) P.log = P.log.slice(-300);
 }
@@ -747,7 +750,7 @@ function watchBox(lec) {
   var w = P.w[lec.code] || {}, pct = lec.dur ? Math.min(100, Math.round(100 * (w.max || 0) / lec.dur)) : 0;
   var sessions = P.log.filter(function (e) { return e.c === lec.code; }).slice(-4).reverse();
   return '<div class="watchbox"><div class="wb-row"><span class="tag">' + L("观看进度", "Watch progress") + '</span><span class="prog" style="flex:1;margin:0"><i style="width:' + pct + '%;background:var(--accent)"></i></span><span class="mono" style="font-size:13px">' + fmtT(w.max) + " / " + fmtT(lec.dur) + " · " + pct + '%</span></div>' +
-    '<div class="wb-row"><label class="tag" for="posIn">' + L("我看到了", "I am at") + '</label><input id="posIn" class="mono" value="' + fmtT(w.pos) + '" inputmode="numeric" aria-label="mm:ss"><button class="btn" id="posSave">' + L("记下进度", "Save position") + '</button><span class="sync" id="posMsg">' + (window.ATLAS_EDITION === "artifact" ? L("视频在 YouTube 新标签页里播放，看完一段回来记一下时间。", "The video plays in a YouTube tab; come back and log where you stopped.") : L("用「页内播放」时会自动记录。", "Play here to record automatically.")) + "</span></div>" +
+    '<div class="wb-row"><label class="tag" for="posIn">' + L("我看到了", "I am at") + '</label><input id="posIn" class="mono" value="' + fmtT(w.pos) + '" inputmode="numeric" aria-label="mm:ss"><button class="btn" id="posSave">' + L("记下进度", "Save position") + '</button><span class="sync" id="posMsg">' + (window.ATLAS_EDITION === "artifact" ? L("视频在 YouTube 新标签页里播放，看完一段回来记一下时间。", "The video plays in a YouTube tab; come back and log where you stopped.") : L("用「页内播放」时，每次暂停都会自动记下进度。", "With Play here, your spot is saved every time you pause.")) + "</span></div>" +
     (sessions.length ? '<div class="wb-log">' + sessions.map(function (e) { return "<span>" + logLine(e) + "</span>"; }).join("") + "</div>" : "") + "</div>";
 }
 function logLine(e) {
@@ -755,13 +758,40 @@ function logLine(e) {
   var what = e.a === "open" ? L("在 YouTube 打开", "opened on YouTube") + (e.p ? " @" + fmtT(e.p) : "") : e.a === "play" ? L("页内观看 ", "watched ") + fmtT(e.p) + "–" + fmtT(e.q) : L("记到 ", "logged ") + fmtT(e.p);
   return '<span class="mono">' + when + "</span> " + what;
 }
-var ytTimer = null, ytPlayer = null;
+var ytTimer = null, ytPlayer = null, ytSave = null;
+window.addEventListener("pagehide", function () { if (ytSave) ytSave(); });
+function refreshWatch(lec) {
+  var box = $(".watchbox"); if (!box || !$("#lec")) return;
+  var focused = document.activeElement && document.activeElement.id === "posIn", typed = focused ? $("#posIn").value : null;
+  box.outerHTML = watchBox(lec);
+  if (focused) { $("#posIn").value = typed; $("#posIn").focus(); }
+  var w = P.w[lec.code] || {}, rb = $("#resumeBtn");
+  if (rb && w.pos) { rb.hidden = false; rb.href = "https://www.youtube.com/watch?v=" + lec.video + "&t=" + Math.floor(w.pos) + "s"; rb.textContent = L("从 ", "Resume at ") + fmtT(w.pos) + L(" 继续", ""); }
+  var m = $("#posMsg"); if (m) m.textContent = L("暂停时已自动记下：", "Saved on pause: ") + fmtT(w.pos);
+  var ps = $("#posSave"); if (ps) ps.onclick = function () { var v = parseT($("#posIn").value); if (v == null || v < 0 || (lec.dur && v > lec.dur + 5)) { $("#posMsg").textContent = L("格式是 分:秒，比如 23:40", "Use m:ss, e.g. 23:40"); return; } setPos(lec.code, v, "pos"); renderLecture(lec); };
+}
 function wireWatch(lec) {
   var ps = $("#posSave"); if (ps) ps.onclick = function () { var v = parseT($("#posIn").value); if (v == null || v < 0 || (lec.dur && v > lec.dur + 5)) { $("#posMsg").textContent = L("格式是 分:秒，比如 23:40", "Use m:ss, e.g. 23:40"); return; } setPos(lec.code, v, "pos"); renderLecture(lec); };
   $$('#lec a.btn.primary, #resumeBtn').forEach(function (a) { a.addEventListener("click", function () { logW(lec.code, "open", (P.w[lec.code] || {}).pos || 0); saveP(); }); });
-  clearInterval(ytTimer); ytPlayer = null;
+  if (ytSave) ytSave(); clearInterval(ytTimer); ytPlayer = null; ytSave = null;
   if (!$("#ytp")) return;
-  function attach() { ytPlayer = new YT.Player("ytp", { events: { onReady: function () { ytTimer = setInterval(function () { try { if (ytPlayer.getPlayerState() === 1) { var t = ytPlayer.getCurrentTime(); var w = P.w[lec.code] || {}; w.pos = t; P.w[lec.code] = w; w.max = Math.max(w.max || 0, t); w.last = Date.now(); if (lec.dur && w.max >= 0.9 * lec.dur) P.l[lec.code] = 1; logW(lec.code, "play", t); saveP(); } } catch (e) {} }, 10000); } } }); }
+  var start = null;
+  function save(final) {
+    try {
+      var t = ytPlayer.getCurrentTime(); if (!(t >= 0)) return;
+      var w = P.w[lec.code] || (P.w[lec.code] = { pos: 0, max: 0, last: 0 });
+      w.pos = t; w.max = Math.max(w.max || 0, t); w.last = Date.now();
+      if (lec.dur && w.max >= 0.9 * lec.dur) P.l[lec.code] = 1;
+      logW(lec.code, "play", start == null ? t : start, t); saveP();
+      if (final) start = null;
+      refreshWatch(lec);
+    } catch (e) {}
+  }
+  function attach() { ytPlayer = new YT.Player("ytp", { events: {
+    onReady: function () { ytTimer = setInterval(function () { try { if (ytPlayer.getPlayerState() === 1) save(false); } catch (e) {} }, 10000); },
+    onStateChange: function (ev) { if (ev.data === 1) { if (start == null) start = ytPlayer.getCurrentTime(); } else if (ev.data === 2 || ev.data === 0) save(true); }
+  } }); }
+  ytSave = function () { try { if (ytPlayer && ytPlayer.getPlayerState && ytPlayer.getPlayerState() === 1) save(true); } catch (e) {} };
   if (window.YT && YT.Player) attach();
   else { window.onYouTubeIframeAPIReady = attach; if (!document.getElementById("ytapi")) { var sc = document.createElement("script"); sc.id = "ytapi"; sc.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(sc); } }
 }
