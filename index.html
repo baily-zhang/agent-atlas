@@ -120,8 +120,8 @@ main { position: relative; overflow: hidden; display: grid; grid-template-column
 
 /* drawer: a margin column, ruled off from the page */
 #drawer { width: 0; overflow: hidden; border-left: var(--bw) solid var(--rule); background: var(--paper); transition: width .22s ease; position: relative; }
-#drawer.open { width: min(540px, 44vw); }
-#drawer .inner { width: min(540px, 44vw); height: 100%; overflow: auto; padding: 22px 24px 48px; }
+#drawer.open { width: var(--dw, min(540px, 44vw)); max-width: calc(100vw - 320px); }
+#drawer .inner { height: 100%; overflow: auto; padding: 22px 24px 48px; }
 #drawer .close { position: absolute; right: 14px; top: 14px; z-index: 2; }
 .d-head h2 { margin: 4px 0 2px; font: var(--h-weight) 30px/1.15 var(--f-display); letter-spacing: var(--h-track); text-wrap: balance; }
 .d-head .sub { color: var(--mute); font: 15px var(--f-ui); }
@@ -186,9 +186,9 @@ main { position: relative; overflow: hidden; display: grid; grid-template-column
 .btn:hover { border-color: var(--ink); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .btn[aria-pressed="true"] { border-color: var(--good); color: var(--good); }
-.lec.has-player { max-width: 1320px; }
-.lec.has-player > :not(.player):not(.actions):not(.watchbox):not(.eyebrow):not(h1):not(.note) { max-width: 900px; }
-.player { aspect-ratio: 16/9; max-width: 100%; overflow: hidden; border: var(--bw) solid var(--line); background: #000; margin-bottom: 18px; }
+.lec.has-player { max-width: none; }
+.lec.has-player > :not(.player):not(.actions):not(.watchbox):not(.eyebrow):not(h1):not(.note):not(.rz-row) { max-width: 900px; }
+.player { aspect-ratio: 16/9; width: var(--pw, min(100%, 1200px)); max-width: 100%; overflow: hidden; border: var(--bw) solid var(--line); background: #000; margin-bottom: 18px; }
 .player iframe { width: 100%; height: 100%; border: 0; }
 .tldr { font-size: 19px; line-height: 1.6; margin: 0 0 12px; max-width: 68ch; }
 .why { color: var(--mute); max-width: 68ch; margin: 10px 0; }
@@ -265,15 +265,31 @@ textarea:focus { border-color: var(--ink); outline: none; }
 .wh button:hover { background: var(--sunk); }
 
 #drawer { grid-template-rows: auto auto minmax(0, 1fr); }
-#drawer.open.has-slides { width: min(780px, 52vw); }
+#drawer.open.has-slides { width: var(--dws, min(780px, 52vw)); }
 .watch.slides-on { grid-template-columns: minmax(0, 1fr); }
 .watch.slides-on .lec-list { display: none; }
 #drawer .inner { width: 100% !important; }
-#svbox { height: 52vh; border-bottom: var(--bw) solid var(--rule); display: flex; }
+#svbox { height: var(--svh, 52vh); display: flex; }
 #svbox[hidden] { display: none; }
 .slideview { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 #drawer.has-slides #noteText { min-height: 18vh; }
 .sv-bar { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+/* drag handles */
+.rz { touch-action: none; user-select: none; flex: none; }
+.rz:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rz-dw { position: absolute; left: 0; top: 0; bottom: 0; width: 9px; z-index: 3; cursor: col-resize; display: none; }
+#drawer.open .rz-dw { display: block; }
+.rz-dw::after { content: ""; position: absolute; left: 2px; top: 50%; width: 4px; height: 46px; margin-top: -23px; border-radius: 3px; background: var(--line); }
+.rz-dw:hover::after, .rz-dw.active::after { background: var(--accent); height: 80px; margin-top: -40px; }
+.rz-sv { height: 12px; cursor: row-resize; display: grid; place-items: center; border-block: 1px solid var(--line); background: var(--sunk); }
+.rz-sv::after { content: ""; width: 52px; height: 4px; border-radius: 3px; background: var(--faint); opacity: .55; }
+.rz-sv:hover::after, .rz-sv.active::after { background: var(--accent); opacity: 1; }
+.rz-row { display: flex; justify-content: flex-end; width: var(--pw, min(100%, 1200px)); max-width: 100%; margin: -16px 0 12px; }
+.rz-pw { cursor: nwse-resize; font: 12.5px var(--f-ui); color: var(--mute); border: var(--bw) solid var(--line); border-top: 0; padding: 2px 10px; background: var(--paper); border-radius: 0 0 var(--radius) var(--radius); }
+.rz-pw:hover, .rz-pw.active { color: var(--accent); border-color: var(--accent); }
+body.resizing { user-select: none; }
+body.resizing iframe { pointer-events: none; }
+body.resizing #drawer { transition: none; }
 .slideview iframe { display: block; width: 100%; flex: 1; min-height: 0; border: 0; background: var(--sunk); }
 
 #help { position: fixed; inset: 0; z-index: 50; background: rgba(20,20,20,.28); display: grid; place-items: center; padding: 16px; }
@@ -362,10 +378,12 @@ td .bar { width: 80px; display: inline-block; vertical-align: middle; margin-lef
   .view { overflow: visible; }
   nav.views { gap: 14px; }
   .watch { grid-template-columns: 1fr; height: auto; }
-  #drawer.open.has-slides { width: auto; height: 88vh; }
-  #svbox { height: 40vh; }
+  #drawer.open.has-slides { width: auto; max-width: none; height: 88vh; }
+  #svbox { height: var(--svh, 40vh); }
+  #drawer.open .rz-dw, .rz-row { display: none; }
+  .player { width: 100%; }
   .lec-list { border-right: 0; border-bottom: var(--bw) solid var(--line); max-height: 220px; }
-  #drawer, #drawer.open { position: fixed; inset: auto 0 0 0; width: auto; height: 0; border-left: 0; border-top: var(--bw) solid var(--rule); z-index: 35; transition: height .22s; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  #drawer, #drawer.open { max-width: none; position: fixed; inset: auto 0 0 0; width: auto; height: 0; border-left: 0; border-top: var(--bw) solid var(--rule); z-index: 35; transition: height .22s; padding-bottom: env(safe-area-inset-bottom, 0px); }
   #drawer.open { height: 78vh; box-shadow: 0 -10px 30px rgba(0,0,0,.1); }
   #drawer .inner { width: auto; }
   .cols.two, .sec .pair.two { grid-template-columns: 1fr; }
@@ -407,7 +425,7 @@ td .bar { width: 80px; display: inline-block; vertical-align: middle; margin-lef
     <section class="view" id="v-rank" hidden></section>
     <section class="view" id="v-matrix" hidden></section>
     <section class="view" id="v-me" hidden></section>
-    <aside id="drawer" aria-label="Side panel"><div class="dtabs" role="tablist"><button data-tab="term" data-zh="词条" data-en="Term">词条</button><button data-tab="notes" data-zh="笔记" data-en="Notes">笔记</button><span class="spacer"></span><button class="iconbtn" id="dclose" aria-label="Close">✕</button></div><div id="svbox" hidden></div><div class="inner" id="dinner"></div><div class="inner" id="ninner" hidden></div></aside>
+    <aside id="drawer" aria-label="Side panel"><div class="rz rz-dw" data-rz="dw" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize side panel" title="Drag to resize · double-click to reset"></div><div class="dtabs" role="tablist"><button data-tab="term" data-zh="词条" data-en="Term">词条</button><button data-tab="notes" data-zh="笔记" data-en="Notes">笔记</button><span class="spacer"></span><button class="iconbtn" id="dclose" aria-label="Close">✕</button></div><div id="svbox" hidden></div><div class="inner" id="dinner"></div><div class="inner" id="ninner" hidden></div></aside>
   </main>
 </div>
 <div id="pop" role="tooltip"></div>
@@ -491,6 +509,35 @@ $$(".dtabs [data-tab]").forEach(function (b) { b.onclick = function () { if (b.d
 $("#notesBtn").onclick = function () { var d = $("#drawer"); if (d.classList.contains("open") && S.tab === "notes") { d.classList.remove("open"); return; } d.classList.add("open"); setTab("notes"); };
 function closeDrawer() { $("#drawer").classList.remove("open"); if (S.slides) { S.slides = false; $("#svbox").hidden = true; $("#svbox").innerHTML = ""; $("#drawer").classList.remove("has-slides"); var sbt = $("#slideBtn"); if (sbt) sbt.setAttribute("aria-pressed", "false"); } S.term = null; $$(".t.focus").forEach(function (x) { x.classList.remove("focus"); }); if (S.view === "galaxy") refreshGraphColors(); }
 $("#dclose").onclick = closeDrawer;
+// ---------- resizable panels ----------
+var SIZE = store("atlas-size") || {};
+var CSSVAR = { dw: "--dw", dws: "--dws", svh: "--svh", pw: "--pw" };
+function applySize(k) { var r = document.documentElement.style; if (SIZE[k] > 0) r.setProperty(CSSVAR[k], Math.round(SIZE[k]) + "px"); else r.removeProperty(CSSVAR[k]); }
+Object.keys(CSSVAR).forEach(applySize);
+function rzKey(h) { var k = h.dataset.rz; return k === "dw" && $("#drawer").classList.contains("has-slides") ? "dws" : k; }
+function rzBox(k) { return k === "svh" ? $("#svbox") : k === "pw" ? $(".player") : $("#drawer"); }
+function rzSet(k, v) {
+  var max = k === "svh" ? $("#drawer").clientHeight - 200 : k === "pw" ? $("#lec").clientWidth : innerWidth - 320;
+  var min = k === "svh" ? 160 : k === "pw" ? 360 : 320;
+  SIZE[k] = Math.max(min, Math.min(Math.max(min, max), v)); applySize(k);
+}
+document.addEventListener("pointerdown", function (e) {
+  var h = e.target.closest && e.target.closest("[data-rz]"); if (!h || e.button) return;
+  e.preventDefault();
+  var k = rzKey(h), r = rzBox(k).getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY;
+  document.body.classList.add("resizing"); h.classList.add("active");
+  try { h.setPointerCapture(e.pointerId); } catch (err) {}
+  function move(ev) { rzSet(k, k === "svh" ? r.height + ev.clientY - y0 : k === "pw" ? r.width + ev.clientX - x0 : r.width - (ev.clientX - x0)); }
+  function up() { document.body.classList.remove("resizing"); h.classList.remove("active"); h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up); store("atlas-size", SIZE); }
+  h.addEventListener("pointermove", move); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
+});
+document.addEventListener("dblclick", function (e) { var h = e.target.closest && e.target.closest("[data-rz]"); if (!h) return; var k = rzKey(h); delete SIZE[k]; applySize(k); store("atlas-size", SIZE); });
+document.addEventListener("keydown", function (e) {
+  var h = e.target.closest && e.target.closest("[data-rz]"); if (!h || !/^Arrow/.test(e.key)) return;
+  var k = rzKey(h), r = rzBox(k).getBoundingClientRect(), grow = e.key === "ArrowRight" ? 40 : e.key === "ArrowLeft" ? -40 : e.key === "ArrowDown" ? 40 : -40;
+  if (k === "dw" || k === "dws") grow = -grow;
+  e.preventDefault(); rzSet(k, (k === "svh" ? r.height : r.width) + grow); store("atlas-size", SIZE);
+});
 function block(cls, h, zh, en) {
   if (!zh && !en) return "";
   var both = S.lang === "both";
@@ -693,10 +740,10 @@ function renderLecture(lec) {
   if (lec.video) h += '<a class="btn" id="resumeBtn" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=' + lec.video + '&t=' + Math.floor((P.w[lec.code] || {}).pos || 0) + 's"' + ((P.w[lec.code] || {}).pos ? "" : " hidden") + ">" + L("从 ", "Resume at ") + fmtT((P.w[lec.code] || {}).pos) + L(" 继续", "") + "</a>";
   h += '<button class="btn" id="watchedBtn" aria-pressed="' + (!!P.l[lec.code]) + '">' + (P.l[lec.code] ? "✓ " + L("已看完", "Watched") : L("标记看完", "Mark watched")) + "</button></div>";
   if (lec.video) h += watchBox(lec);
-  var svHtml = ""; if (S.slides && lec.slides && canEmbed) svHtml = '<div class="slideview"><div class="sv-bar"><span class="tag">' + L("幻灯片", "Slides") + ' · p<span id="svPage">' + (S.slidePage || 1) + '</span></span><button class="chip small" id="svPrev">‹</button><button class="chip small" id="svNext">›</button><span class="spacer"></span><a class="chip small" target="_blank" rel="noopener" href="' + esc(lec.slides) + '">↗</a></div><iframe id="svFrame" title="slides" src="' + esc(lec.slides) + "?p=" + (S.slidePage || 1) + "#page=" + (S.slidePage || 1) + '&view=FitH"></iframe></div>';
+  var svHtml = ""; if (S.slides && lec.slides && canEmbed) svHtml = '<div class="slideview"><div class="sv-bar"><span class="tag">' + L("幻灯片", "Slides") + ' · p<span id="svPage">' + (S.slidePage || 1) + '</span></span><button class="chip small" id="svPrev">‹</button><button class="chip small" id="svNext">›</button><span class="spacer"></span><a class="chip small" target="_blank" rel="noopener" href="' + esc(lec.slides) + '">↗</a></div><iframe id="svFrame" title="slides" src="' + esc(lec.slides) + "?p=" + (S.slidePage || 1) + "#page=" + (S.slidePage || 1) + '&view=FitH"></iframe><div class="rz rz-sv" data-rz="svh" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="' + L("调整幻灯片高度", "Resize slides") + '" title="' + L("拖动调整高度 · 双击还原", "Drag to resize · double-click to reset") + '"></div></div>';
   var sb0 = $("#svbox"), dr = $("#drawer"); sb0.innerHTML = svHtml; sb0.hidden = !svHtml; dr.classList.toggle("has-slides", !!svHtml); var wv = $(".watch"); if (wv) wv.classList.toggle("slides-on", !!svHtml);
   if (svHtml && !dr.classList.contains("open")) { dr.classList.add("open"); setTab(S.term ? "term" : "notes"); }
-  if (S.embed && lec.video) h += '<div class="player"><iframe id="ytp" src="https://www.youtube-nocookie.com/embed/' + lec.video + '?enablejsapi=1&start=' + Math.floor((P.w[lec.code] || {}).pos || 0) + '" title="lecture video" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div><p class="note" style="margin-top:-10px">' + L("如果这里是空白：当前页面不允许内嵌视频，请点「在 YouTube 看」。", "If blank, this page can't embed video here; use Watch on YouTube.") + "</p>";
+  if (S.embed && lec.video) h += '<div class="player"><iframe id="ytp" src="https://www.youtube-nocookie.com/embed/' + lec.video + '?enablejsapi=1&start=' + Math.floor((P.w[lec.code] || {}).pos || 0) + '" title="lecture video" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div><div class="rz-row"><div class="rz rz-pw" data-rz="pw" role="separator" tabindex="0" aria-label="' + L("调整视频大小", "Resize video") + '" title="' + L("拖动调整大小 · 双击还原", "Drag to resize · double-click to reset") + '">⤡ ' + L("拖动调整大小", "Drag to resize") + '</div></div><p class="note" style="margin-top:-6px">' + L("如果这里是空白：当前页面不允许内嵌视频，请点「在 YouTube 看」。", "If blank, this page can't embed video here; use Watch on YouTube.") + "</p>";
   if (!n) {
     h += '<p class="empty">' + (lec.description ? esc(lec.description) + "<br>" : "") + (lec.slides || lec.video ? L("这一讲的笔记还没生成。", "Notes for this lecture are not written yet.") : L("这一讲没有公开的幻灯片或录像。", "No public slides or recording for this lecture.")) + "</p>";
   } else {
