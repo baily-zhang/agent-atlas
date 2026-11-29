@@ -154,7 +154,7 @@ papers = {k: {"title": v["title"], "abstract": v["abstract"], "year": v["year"]}
 NOTICE = ["非官方学习伴读，与卡内基梅隆大学及课程讲者无隶属关系。幻灯片和录像版权归原作者，本站只做链接；笔记和解释是 AI 根据课件改写的原创内容，可能有错，请以课程原件为准。论文标题与摘要来自 arXiv（CC0）。",
           "Unofficial study companion, not affiliated with Carnegie Mellon University or the instructors. Slides and recordings belong to their authors and are only linked. Notes and explanations are original AI-written paraphrases and may contain errors; the course materials are authoritative. Paper titles and abstracts come from arXiv (CC0)."]
 meta = {"modules": MODULES, "cooc": keep_edges, "personal": PERSONAL, "notice": NOTICE,
-        "built": datetime.date.today().isoformat(), "source": SITE}
+        "built": "" if PUBLIC else datetime.date.today().isoformat(), "source": SITE}
 
 
 PUBLIC_LABELS = []  # src/app.html in this repo already uses the public labels

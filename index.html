@@ -1209,7 +1209,7 @@ function renderMe() {
   var gaps = D.terms.filter(function (t) { return t.imp >= 4 && P.t[t.id] !== 2; }).sort(function (a, b) { return combo(b) - combo(a); }).slice(0, 24);
   h += '<div class="card" style="margin-top:14px"><h3>' + L("优先补的 4–5 星术语", "Four- and five-star terms to close next") + '</h3><div class="d-chips">' + gaps.map(function (t) { return '<button class="chip small" data-term="' + t.id + '"><span class="dot" style="--c:' + mcolor(t.module) + '"></span>' + esc(tName(t)) + "</button>"; }).join("") + "</div></div>";
   if (D.meta.personal && D.meta.personal.length) h += '<div class="card" style="margin-top:14px"><h3>' + L("说明", "About") + "</h3>" + D.meta.personal.map(function (p) { return '<p style="margin:6px 0">' + linkify(S.lang === "en" ? p[1] : p[0]) + "</p>"; }).join("") + "</div>";
-  h += '<div class="foot">' + esc(D.meta.notice[S.lang === "en" ? 1 : 0]) + "<br>" + L("数据生成于 ", "Data built ") + esc(D.meta.built) + "</div></div>";
+  h += '<div class="foot">' + esc(D.meta.notice[S.lang === "en" ? 1 : 0]) + (D.meta.built ? "<br>" + L("数据生成于 ", "Data built ") + esc(D.meta.built) : "") + "</div></div>";
   el.innerHTML = h;
   var f = $("#flip"); if (f) f.onclick = function () { reveal = true; renderMe(); };
   var sk = $("#skip"); if (sk) sk.onclick = function () { card = null; renderMe(); };
