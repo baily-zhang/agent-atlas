@@ -127,6 +127,9 @@ DUR = {
     **stf_dur,
 }
 
+# Videos whose uploader disabled external embedding (playableInEmbed=false on YouTube)
+NO_EMBED = {"DGI4vucR71w", "Vr1NzH8bT44"}
+
 TITLE_ZH = {
     # CMU 11-768
     "1a": "课程总览：什么是 Agent？", "1b": "Agent 能力 1：工具调用", "2a": "Agent 能力 2：长上下文 Agent 的上下文管理",
@@ -336,6 +339,7 @@ def build_lectures():
             "lecturer": (l.get("lecturer") or {}).get("name"),
             "slides": slides_url,
             "video": vid,
+            **({"no_embed": True} if vid in NO_EMBED else {}),
             "plan": None,
             "npages": npages.get(l["code"]),
             "milestone": None,

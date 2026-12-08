@@ -930,9 +930,10 @@ function renderLecture(lec) {
   h += "<h1>" + esc(LT(lec)) + "</h1>" + (S.lang === "both" && lec.title_zh !== lec.title ? '<p class="why" style="margin-top:-8px">' + esc(lec.title) + "</p>" : "");
   h += '<div class="actions">';
   var canEmbed = window.ATLAS_EDITION !== "artifact";
+  var canPlayHere = canEmbed && !lec.no_embed;
   if (lec.video) {
     h += '<a class="btn primary" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=' + lec.video + '">▶ ' + L("在 YouTube 看", "Watch on YouTube") + "</a>";
-    if (canEmbed) h += '<button class="btn" id="embedBtn" aria-pressed="' + S.embed + '">' + L("页内播放", "Play here") + "</button>";
+    if (canPlayHere) h += '<button class="btn" id="embedBtn" aria-pressed="' + S.embed + '">' + L("页内播放", "Play here") + "</button>";
   }
   if (lec.slides && canEmbed) h += '<button class="btn" id="slideBtn" aria-pressed="' + !!S.slides + '">' + L("页内看幻灯片", "Slides here") + "</button>";
   if (lec.slides) h += '<a class="btn" target="_blank" rel="noopener" href="' + esc(lec.slides) + '">' + L("新标签页打开 PDF", "Open PDF in new tab") + " ↗</a>";
@@ -942,7 +943,7 @@ function renderLecture(lec) {
   var svHtml = ""; if (S.slides && lec.slides && canEmbed) svHtml = '<div class="slideview"><div class="sv-bar"><span class="tag">' + L("幻灯片", "Slides") + ' · p<span id="svPage">' + (S.slidePage || 1) + '</span></span><button class="chip small" id="svPrev">‹</button><button class="chip small" id="svNext">›</button><span class="spacer"></span><a class="chip small" target="_blank" rel="noopener" href="' + esc(lec.slides) + '">↗</a></div><iframe id="svFrame" title="slides" src="' + esc(lec.slides) + "?p=" + (S.slidePage || 1) + "#page=" + (S.slidePage || 1) + '&view=FitH"></iframe><div class="rz rz-sv" data-rz="svh" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="' + L("调整幻灯片高度", "Resize slides") + '" title="' + L("拖动调整高度 · 双击还原", "Drag to resize · double-click to reset") + '"></div></div>';
   var sb0 = $("#svbox"), dr = $("#drawer"); sb0.innerHTML = svHtml; sb0.hidden = !svHtml; dr.classList.toggle("has-slides", !!svHtml); var wv = $(".watch"); if (wv) wv.classList.toggle("slides-on", !!svHtml);
   if (svHtml && !dr.classList.contains("open")) { dr.classList.add("open"); setTab(S.term ? "term" : "notes"); }
-  if (S.embed && lec.video) h += '<div class="player"><iframe id="ytp" src="https://www.youtube-nocookie.com/embed/' + lec.video + '?enablejsapi=1&start=' + Math.floor((P.w[lec.code] || {}).pos || 0) + '" title="lecture video" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div><div class="rz-row"><div class="rz rz-pw" data-rz="pw" role="separator" tabindex="0" aria-label="' + L("调整视频大小", "Resize video") + '" title="' + L("拖动调整大小 · 双击还原", "Drag to resize · double-click to reset") + '">⤡ ' + L("拖动调整大小", "Drag to resize") + '</div></div><p class="note" style="margin-top:-6px">' + L("如果这里是空白：当前页面不允许内嵌视频，请点「在 YouTube 看」。", "If blank, this page can't embed video here; use Watch on YouTube.") + "</p>";
+  if (S.embed && lec.video && canPlayHere) h += '<div class="player"><iframe id="ytp" src="https://www.youtube-nocookie.com/embed/' + lec.video + '?enablejsapi=1&start=' + Math.floor((P.w[lec.code] || {}).pos || 0) + '" title="lecture video" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div><div class="rz-row"><div class="rz rz-pw" data-rz="pw" role="separator" tabindex="0" aria-label="' + L("调整视频大小", "Resize video") + '" title="' + L("拖动调整大小 · 双击还原", "Drag to resize · double-click to reset") + '">⤡ ' + L("拖动调整大小", "Drag to resize") + '</div></div><p class="note" id="ytNote" style="margin-top:-6px">' + L("如果这里是空白：当前页面不允许内嵌视频，请点「在 YouTube 看」。", "If blank, this page can't embed video here; use Watch on YouTube.") + "</p>";
   if (!n) {
     h += '<p class="empty">' + (lec.description ? esc(lec.description) + "<br>" : "") + (lec.slides || lec.video ? L("这一讲的笔记还没生成。", "Notes for this lecture are not written yet.") : L("这一讲没有公开的幻灯片或录像。", "No public slides or recording for this lecture.")) + "</p>";
   } else {
@@ -977,7 +978,7 @@ function renderLecture(lec) {
   }
   h += '<p class="foot">' + L("本页笔记、解释为 AI 根据公开课件改写的原创内容，非官方；幻灯片与录像版权归课程讲者所有，这里只做链接。", "Notes and explanations are original AI-written paraphrases, unofficial. Slides and recordings belong to the instructors and are only linked here.") + "</p>";
   el.innerHTML = h;
-  el.classList.toggle("has-player", !!(S.embed && lec.video && canEmbed));
+  el.classList.toggle("has-player", !!(S.embed && lec.video && canPlayHere));
   var eb = $("#embedBtn"); if (eb) eb.onclick = function () { S.embed = !S.embed; renderLecture(lec); };
   wireWatch(lec);
   var sb = $("#slideBtn"); if (sb) sb.onclick = function () { S.slides = !S.slides; S.slidePage = S.slidePage || 1; renderLecture(lec); };
@@ -1028,7 +1029,7 @@ function watchBox(lec) {
   var w = P.w[lec.code] || {}, pct = lec.dur ? Math.min(100, Math.round(100 * (w.max || 0) / lec.dur)) : 0;
   var sessions = P.log.filter(function (e) { return e.c === lec.code; }).slice(-4).reverse();
   return '<div class="watchbox"><div class="wb-row"><span class="tag">' + L("观看进度", "Watch progress") + '</span><span class="prog" style="flex:1;margin:0"><i style="width:' + pct + '%;background:var(--accent)"></i></span><span class="mono" style="font-size:13px">' + fmtT(w.max) + " / " + fmtT(lec.dur) + " · " + pct + '%</span></div>' +
-    '<div class="wb-row"><label class="tag" for="posIn">' + L("我看到了", "I am at") + '</label><input id="posIn" class="mono" value="' + fmtT(w.pos) + '" inputmode="numeric" aria-label="mm:ss"><button class="btn" id="posSave">' + L("记下进度", "Save position") + '</button><span class="sync" id="posMsg">' + (window.ATLAS_EDITION === "artifact" ? L("视频在 YouTube 新标签页里播放，看完一段回来记一下时间。", "The video plays in a YouTube tab; come back and log where you stopped.") : L("用「页内播放」时，每次暂停都会自动记下进度。", "With Play here, your spot is saved every time you pause.")) + "</span></div>" +
+    '<div class="wb-row"><label class="tag" for="posIn">' + L("我看到了", "I am at") + '</label><input id="posIn" class="mono" value="' + fmtT(w.pos) + '" inputmode="numeric" aria-label="mm:ss"><button class="btn" id="posSave">' + L("记下进度", "Save position") + '</button><span class="sync" id="posMsg">' + (lec.no_embed ? L("官方关闭了这一讲的站外嵌入，请点「在 YouTube 看」（可画中画/分屏，看完回来记进度）。", "The uploader disabled external embedding for this lecture — use Watch on YouTube and log your position here.") : window.ATLAS_EDITION === "artifact" ? L("视频在 YouTube 新标签页里播放，看完一段回来记一下时间。", "The video plays in a YouTube tab; come back and log where you stopped.") : L("用「页内播放」时，每次暂停都会自动记下进度。", "With Play here, your spot is saved every time you pause.")) + "</span></div>" +
     (sessions.length ? '<div class="wb-log">' + sessions.map(function (e) { return "<span>" + logLine(e) + "</span>"; }).join("") + "</div>" : "") + "</div>";
 }
 function logLine(e) {
@@ -1069,7 +1070,8 @@ function wireWatch(lec) {
   }
   function attach() { ytPlayer = new YT.Player("ytp", { events: {
     onReady: function () { ytTimer = setInterval(function () { try { if (ytPlayer.getPlayerState() === 1) save(false); } catch (e) {} }, 10000); },
-    onStateChange: function (ev) { if (ev.data === 1) { if (start == null) start = ytPlayer.getCurrentTime(); } else if (ev.data === 2 || ev.data === 0) save(true); }
+    onStateChange: function (ev) { if (ev.data === 1) { if (start == null) start = ytPlayer.getCurrentTime(); } else if (ev.data === 2 || ev.data === 0) save(true); },
+    onError: function (ev) { if (ev.data === 101 || ev.data === 150) { var yn = $("#ytNote"); if (yn) yn.textContent = L("该视频被上传者禁用了站外嵌入，请点上方「在 YouTube 看」。", "Embedding was disabled by the video owner; please use Watch on YouTube above."); } }
   } }); }
   ytSave = function () { try { if (ytPlayer && ytPlayer.getPlayerState && ytPlayer.getPlayerState() === 1) save(true); } catch (e) {} };
   if (window.YT && YT.Player) attach();
