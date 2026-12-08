@@ -1,0 +1,193 @@
+{
+  "code": "z9",
+  "tldr_zh": "当通用大模型已经够强，为什么还要做系统优化？因为真正的业务落地需要靠数据和评测完成“最后一公里”适配。这节课系统串联了三条优化路线：改提示词与示例的上下文优化（少样本筛选、OPRO、MIPROv2、TextGrad、GEPA）、改模型参数的权重优化（SFT、PPO/GRPO 强化学习、同策略蒸馏），以及直接派 Agent 当优化器（自我改进、Meta-Harness、Auto-Research），并给出了何时选上下文优化、何时选权重优化的决策指南。",
+  "tldr_en": "Even as frontier models improve, turning them into reliable products requires last-mile adaptation driven by data and evals. This lecture covers three optimization tracks: context optimization (few-shot search, OPRO, MIPROv2, TextGrad, GEPA), weight optimization (SFT on rollouts, PPO vs. GRPO reinforcement learning, on-policy distillation), and using agents themselves as optimizers (self-improvement, Meta-Harness, Auto-Research), closing with practical rules for choosing prompts versus weights.",
+  "why_zh": "很多团队一遇到效果不稳就盲目手改提示词，或者上来就砸钱微调。理解这三大优化路线各自的样本效率、基础设施代价和适用前提，能让你把预算花在刀刃上——并且明白为什么高质量评测才是一切优化的地基。",
+  "why_en": "Teams often swing between endlessly hand-tweaking prompts and jumping straight into costly fine-tuning. Seeing the sample efficiency, infrastructure tradeoffs, and prerequisites of each track helps you pick the cheapest method that works—and shows why trustworthy evals matter more than any single optimizer.",
+  "sections": [
+    {
+      "title_zh": "为什么要优化，以及优化的三大前提",
+      "title_en": "Why Optimize and the Three Pillars Required",
+      "pages": [
+        3,
+        11
+      ],
+      "points_zh": [
+        "开场投票用一个直观对比打破“模型够强就不用调”的错觉：同一道数学题在 PaLM 2-L-IT 上，只是把提示语从普通“一步步想”换成不同措辞，正确率就能在 71.8%、74.5% 和 80.2% 之间大幅跳动。",
+        "优化的本质是用数据和[[evaluation|评测]]把你的意图精确传达给系统，而非全靠嘴说。要做任何优化，三大支柱缺一不可：数据（训练样本、[[rollout|试跑]]轨迹、人类反馈等）、待优化的系统或模型（单个模型、[[compound-ai|复合 AI 系统]]或[[agent|智能体]]），以及明确的评测与指标（通过率、[[llm-judge|模型评委]]、[[cost|成本]]/延迟等）。",
+        "即使基础模型越来越强，优化依然是不可或缺的“最后一公里适配”：通用模型给的是广泛可用的底子，优化则负责把系统磨合到你的专属领域、工具链和约束条件上。",
+        "当你的需求难以用几句[[prompt|提示词]]写尽、或者系统由多个互相牵制的模块组成难以靠人手调参时，自动化优化能同步换来更高稳定性、更低延迟与成本，以及从成功和失败[[trajectory|轨迹]]中持续进步的能力。"
+      ],
+      "points_en": [
+        "An opening poll on PaLM 2-L-IT shows why wording still matters: swapping one short math instruction for another moved accuracy across 71.8%, 74.5%, and 80.2%.",
+        "Optimization translates your intent into measurable improvements, and it always requires three pillars: data (training sets, [[rollout|rollouts]], demonstrations, human feedback), a target system (a model, [[compound-ai|compound AI pipeline]], or [[agent|agent]]), and an [[evaluation|evaluation]] metric (pass rate, exact match, [[llm-judge|LLM judge]], or [[cost|cost]] and latency).",
+        "Stronger base models do not erase the need for optimization; they handle the general capability while optimization handles last-mile adaptation to your exact domain and constraints.",
+        "Optimization pays off most when examples and evals capture nuance better than hand-written [[prompt|prompts]], or when multi-component systems are too entangled to tune manually—delivering higher reliability, lower latency/cost, and systematic learning from past [[trajectory|trajectories]]."
+      ]
+    },
+    {
+      "title_zh": "上下文优化上篇：少样本排序与自举推理示例",
+      "title_en": "Context Optimization Part 1: Few-Shot Ordering and Bootstrapped Reasoning",
+      "pages": [
+        12,
+        22
+      ],
+      "points_zh": [
+        "不改模型权重、只改输入内容的优化叫[[prompt-optimization|提示与上下文优化]]。最基础的一步是挑少样本示例和排顺序：哪怕示例集合完全相同，排列顺序不同也会明显改变分类结果。",
+        "有意思的是，挑选好顺序甚至不需要验证集标签：拿一批无标注探测样本测模型预测的分布“熵”（希望全局各类别分布均衡即高全局熵，同时对单条样本判断果断即低局部熵），选出的顺序准确率已经逼近穷举验证集的“神谕”上限。",
+        "进阶一招是“自举推理”（Bootstrap Reasoning）：现成的标注数据大多只有输入和答案，缺中间的[[chain-of-thought|思维链]]。做法是让模型在训练集上自己写出推理与答案，再用指标做[[rejection-sampling|拒绝采样]]——答对的推理轨迹留下来，答错的扔掉。",
+        "接着把筛出来的成功推理示例在验证集上组合搜索，连微调都不用做，效果甚至可能超过人工手写推理过程或直接给标准标签。"
+      ],
+      "points_en": [
+        "[[prompt-optimization|Context optimization]] improves behavior by changing what goes into the prompt instead of touching model weights. Even the ordering of the exact same few-shot examples can shift accuracy.",
+        "Remarkably, you can pick strong example orderings without labeled dev data: evaluate candidate orderings on an unlabeled probe set and favor high global entropy (balanced predictions overall) with low local entropy (confident predictions per item), approaching oracle ordering accuracy.",
+        "Because labeled datasets rarely include [[chain-of-thought|chain-of-thought]] steps, bootstrapped reasoning uses [[rejection-sampling|rejection sampling]]: run the model on training inputs, keep traces that score well on the metric, and discard failures.",
+        "Searching over combinations of these bootstrapped demonstrations on a dev set requires no fine-tuning and can even beat human-authored rationales or gold labels alone."
+      ]
+    },
+    {
+      "title_zh": "上下文优化下篇：反思式提示词进化（OPRO、MIPROv2、TextGrad、GEPA）",
+      "title_en": "Context Optimization Part 2: Reflective Prompt Evolution (OPRO, MIPROv2, TextGrad, GEPA)",
+      "pages": [
+        23,
+        69
+      ],
+      "points_zh": [
+        "反思式优化让 [[llm|大语言模型]]亲自当提示词工程师：比如 OPRO 把历史上试过的指令和对应得分列给模型看，让它总结规律并写出新指令——当年像“深吸一口气，一步步思考”这类名句就是这么自动挖出来的。",
+        "课程用鸢尾花分类详细拆解了 [[dspy|DSPy]] 中著名的 MIPROv2 三步法：第一步先通过[[rejection-sampling|拒绝采样]]自举出一批成功的少样本推理轨迹；第二步做“有据可依的指令生成”，把程序功能摘要、数据分布摘要、成功轨迹样例以及每次一条写作小贴士（如角色设定或高风险情境）喂给提议模型，产出多版候选指令。",
+        "第三步是联合搜索：用贝叶斯代理模型维护对每条指令和每组示例的“好坏信念”，按信念抽样组合塞进程序，在小批量数据上反复试跑并更新信念，每隔几轮跑一次全量评测，最终锁定最优搭配。",
+        "更进一步，TextGrad 类思路把模型对输出缺陷的文字反思像梯度一样反向传回系统里的各个提示词；而 GEPA 在执行任务后做反思并沿着帕累托前沿不断进化提示词，在多项任务上跑赢基线。整体而言，“自举示范 + 反思改写”构成了上下文优化的黄金组合。"
+      ],
+      "points_en": [
+        "Reflective optimization turns an [[llm|LLM]] into the prompt writer: OPRO shows the model past instructions paired with their scores and asks it to propose stronger candidates, automatically discovering strategies such as telling the model to take a deep breath.",
+        "Walking through an iris-classification program, the lecture unpacks MIPROv2 (from [[dspy|DSPy]]) in three stages: first bootstrap successful few-shot traces via [[rejection-sampling|rejection sampling]]; second generate grounded candidate instructions from a program summary, dataset summary, winning traces, and one prompting tip at a time (such as a persona or high-stakes framing).",
+        "In the third stage, MIPROv2 uses a Bayesian surrogate model to track beliefs over instructions and demonstration sets, iteratively sampling combinations on minibatches, updating beliefs, and running periodic full evaluations.",
+        "Going further, TextGrad-style methods propagate natural-language critiques backward through multi-stage prompts, while GEPA evolves prompts through reflection along the Pareto frontier and outperforms baselines across tasks."
+      ]
+    },
+    {
+      "title_zh": "权重优化（一）：在 Agent 轨迹上做监督微调（SFT）",
+      "title_en": "Weight Optimization Part 1: Supervised Fine-Tuning (SFT) on Agent Rollouts",
+      "pages": [
+        70,
+        79
+      ],
+      "points_zh": [
+        "把视角切到改模型参数，第一站是[[sft|监督微调（SFT）]]。它沿用经典的交叉熵[[loss|损失函数]]：对照训练数据里每一个真实 [[token|Token]]，推高模型给正确词元分配的对数概率。",
+        "用在 Agent 场景里，常见配方就是[[distillation|蒸馏]]：先让一个强大的老师模型在多样化的任务与[[environment|环境]]中跑出完整[[rollout|试跑]]轨迹，再把老师完成任务的记录拿来给学生模型做[[pretraining|后训练]]，让学生直接学会执行套路。",
+        "如果没有现成强老师，也可以用外部[[verifier|验证器]]对模型自己的输出打分，结合[[rejection-sampling|拒绝采样]]只留成功轨迹来做微调。",
+        "幻灯片展示了强有力的实证：把 GPT-4 按多种推理设计模式跑出的轨迹拿来微调 Llama2-13B，学生模型不仅在[[inference|推理]]时能自主选择推理模式，整体 Agent 表现还超过了直接提示的 GPT-3.5。"
+      ],
+      "points_en": [
+        "Moving from prompts to weights starts with [[sft|supervised fine-tuning (SFT)]], which relies on standard cross-entropy [[loss|loss]] to push up the log-probability of each ground-truth [[token|token]] in the training data.",
+        "For agents, SFT typically acts as [[distillation|distillation]]: run a strong teacher across diverse tasks and [[environment|environments]], then [[pretraining|post-train]] a student model on those completed [[rollout|rollouts]] so it learns task execution directly.",
+        "You can also generate traces with your own model, check outcomes with a [[verifier|verifier]], and train on the winners via [[rejection-sampling|rejection sampling]].",
+        "Empirically, fine-tuning Llama2-13B on GPT-4 rollouts covering multiple reasoning patterns let the model choose how to reason at [[inference|inference]] time and beat prompted GPT-3.5 as an agent."
+      ]
+    },
+    {
+      "title_zh": "权重优化（二）：强化学习与 PPO vs. GRPO",
+      "title_en": "Weight Optimization Part 2: Reinforcement Learning with PPO vs. GRPO",
+      "pages": [
+        80,
+        95
+      ],
+      "points_zh": [
+        "[[rl|强化学习（RL）]]不再让老师手把手示范，而是让学生自己下场[[rollout|试跑]]，跑成了就给[[reward|奖励]]。在多变环境和不同难度的 Agent 任务里，这种做法（尤其是[[rlvr|可验证奖励强化学习]]）成败的关键在于结果必须可验证。",
+        "经典的 [[ppo|PPO]] 很“重”：为了算出每个词元到底比平均水平好多少（即广义优势估计），系统要同时把 4 个模型装进显存（策略模型、参考模型、[[reward-model|奖励模型]]和[[value-function|价值函数]]模型），每一步还要同时训练 2 个模型，并做大量昂贵的逐词元计算。",
+        "[[grpo|GRPO]] 给它做了彻底瘦身：去掉价值函数模型，显存里最多只需 3 个模型（如果用代码或规则当[[verifier|验证器]]，连奖励模型都省了），每步只训练 1 个模型，除逐词元的 [[kl|KL 惩罚]]外都在整段输出层面计算。",
+        "GRPO 算[[value-function|优势]]的办法非常直观：对同一道题采样一组回答，分别打分后计算每个回答在组内的 z-score（比同组平均高出几个标准差），再配合裁剪防止单次更新过猛、用 KL 惩罚防止新[[policy|策略]]跑离参考模型太远。幻灯片以 [[deepseek|DeepSeek]]-R1 作为 GRPO 对比 PPO 的现实案例。"
+      ],
+      "points_en": [
+        "[[rl|Reinforcement learning (RL)]] lets the student explore through its own [[rollout|rollouts]] and receive [[reward|rewards]] when tasks succeed; across varied environments and difficulty levels, reliable [[rlvr|verifiability]] is the linchpin.",
+        "Classic [[ppo|PPO]] is heavy: estimating per-token advantage requires keeping 4 models in memory (policy, reference, [[reward-model|reward model]], and [[value-function|value model]]), updating 2 models every step, and running expensive per-token operations.",
+        "[[grpo|GRPO]] trims that overhead down to 3 models in memory—or fewer when a programmatic [[verifier|verifier]] replaces a learned reward model—trains just 1 model per step, and keeps everything except token-level [[kl|KL penalty]] at the sequence level.",
+        "GRPO computes group [[value-function|advantage]] simply by taking the z-score of each output's reward within a sampled group for the same prompt, clipping updates to avoid over-stepping and adding KL regularization so the new [[policy|policy]] stays close to the reference—illustrated with [[deepseek|DeepSeek]]-R1 comparing GRPO and PPO."
+      ]
+    },
+    {
+      "title_zh": "权重优化（三）：同策略蒸馏",
+      "title_en": "Weight Optimization Part 3: On-Policy Distillation",
+      "pages": [
+        96,
+        104
+      ],
+      "points_zh": [
+        "[[on-policy-distillation|同策略蒸馏]]用一个绝妙的象棋比喻讲清核心直觉：让大师复盘“你自己亲手下出来的棋”，比干看大师下的棋谱管用得多。",
+        "普通 [[sft|SFT]] 是学生死背老师走出的轨迹（离线/异策略），一旦实战走到老师没走过的局面就容易抓瞎；[[rl|RL]] 虽然让学生自己下棋，但只给整局胜负这种稀疏反馈。",
+        "同策略蒸馏把两者的优点合二为一：先从学生当前的[[policy|策略]]采样出它自己的回答，再逐个 [[token|Token]] 对比学生和老师给出的对数概率差（学生 logprob 减老师 logprob）作为[[loss|损失]]，相当于老师盯着你走的每一步棋实时指点。",
+        "幻灯片展示的实证结果表明，这种逐词元纠偏比纯强化学习更省算力、更高效，且最终训出的模型质量也更强。"
+      ],
+      "points_en": [
+        "[[on-policy-distillation|On-policy distillation]] rests on a clear chess analogy: getting a coach to critique a game you actually played teaches far more than watching someone else's game.",
+        "Standard [[sft|SFT]] trains only on teacher trajectories (off-policy), leaving the student brittle once it drifts into unfamiliar states, whereas [[rl|RL]] rolls out the student's own actions but gives only sparse outcome feedback.",
+        "On-policy distillation combines the best of both: sample responses from the student's current [[policy|policy]], then compute a per-[[token|token]] [[loss|loss]] comparing student log-probabilities against teacher log-probabilities—giving dense step-by-step coaching on the student's own mistakes.",
+        "Reported results in the slides show on-policy distillation ran more efficiently and produced stronger models than RL."
+      ]
+    },
+    {
+      "title_zh": "让 Agent 自己当优化器：自我改进、Meta-Harness 与 Auto-Research",
+      "title_en": "Agents as Optimizers: Self-Improvement, Meta-Harness, and Auto-Research",
+      "pages": [
+        105,
+        116
+      ],
+      "points_zh": [
+        "既然 Agent 能写代码、跑实验、看日志，那能不能直接让 Agent 来优化 Agent 自己？第一种做法是[[self-improve|自我改进]]（如 Darwin Gödel Machine）：维护一个演化谱系，按“表现越高、已有子代越少”的权重挑选父代让它自我修改。",
+        "消融实验点出两条缺一不可的规律：第一，由父代自己改自己比外挂一个旁观者改效果更好；第二，[[exploration|探索]]很关键——必须保留回到早期父代重新开枝散叶的机会，而不能永远只盯着最新版本一条道走到黑。",
+        "第二种是 Meta-Harness：让一个元智能体看到过去所有实验的完整历史，据此判断下一轮该改哪里，随着经验累积不断迭代出更强的领域专用 [[harness|脚手架]]。",
+        "第三种是 Auto-Research（优化一切）：把代码仓库权限交给 Agent，让它提出假设、改代码、跑实验、指标涨了就继续迭代、没涨就[[backtrack|回滚]]重置并记录实验日志。凡是能跑在软件上的东西它都能自动调优，但这也意味着[[evaluation|评测]]指标本身成了最要命的防线——稍有漏洞就会引来[[reward-hacking|奖励作弊]]。"
+      ],
+      "points_en": [
+        "Because agents can edit code, run tests, and read logs, they can also act as optimizers themselves. One approach is evolutionary [[self-improve|self-improvement]] (as in the Darwin Gödel Machine): pick parent agents with probability proportional to score and inversely proportional to how many children they already have, then let them modify themselves.",
+        "Two ingredients proved essential: having the parent rewrite itself rather than delegating to an outside meta-agent, and preserving [[exploration|exploration]] by branching from earlier ancestors instead of only mutating the latest version.",
+        "Meta-Harness takes a complementary path, giving a meta-agent visibility into all prior experience so it can decide what to edit next and progressively craft stronger domain-specific [[harness|harnesses]].",
+        "Auto-Research generalizes the loop to any software repo: brainstorm a change, apply it, run experiments, keep gains or [[backtrack|reset]] on regressions, and log findings. Once agents run the loop autonomously, guarding the [[evaluation|evaluation]] metric against [[reward-hacking|reward hacking]] becomes the single most critical control point."
+      ]
+    },
+    {
+      "title_zh": "策略选型指南：该调提示词还是改权重？",
+      "title_en": "Choosing a Strategy: Context Optimization vs. Weight Optimization",
+      "pages": [
+        117,
+        124
+      ],
+      "points_zh": [
+        "提示词优化和权重优化不是二选一的死敌，实践中经常交替接力：先调提示词跑出好数据，再改权重把能力内化，之后针对新模型再调一轮提示词。",
+        "两者的样本曲线截然不同：[[prompt-optimization|上下文优化]]样本效率远高于 [[rl|RL]]，几十几百条例子就能见效；权重优化更“吃数据”，但当你手握成千上万条样本时，它的上限也更高、能持续随数据量成长。",
+        "三种情况优先选上下文优化：只能通过 [[api|API]] 调用、拿不到微调权限的强闭源模型；需要频繁、快速重跑优化且不想折腾训练集群；或者与真实[[environment|环境]]交互非常昂贵，必须省着用每一次试跑。",
+        "三种情况该上权重优化：小模型指令遵循能力太弱、怎么改提示词都带不动；手里有强老师模型、想通过[[distillation|蒸馏]]换一个更便宜快捷的学生模型来降[[cost|成本]]；或者提示词越调越长，已经造成严重的[[context-window|上下文]]臃肿，需要把规则压进权重里给窗口腾空间。"
+      ],
+      "points_en": [
+        "Prompt tuning and weight training are not mutually exclusive—often the best recipe cycles through them: optimize prompts first, train weights next, and re-optimize prompts for the updated model.",
+        "Their data curves look very different: [[prompt-optimization|prompt optimization]] is far more sample-efficient than [[rl|RL]] when examples are scarce, whereas weight optimization is data-hungry yet keeps scaling across thousands of examples.",
+        "Favor context optimization when you rely on [[api|API]]-only models without fine-tuning access, need rapid and frequent re-optimization on light infrastructure, or face expensive [[environment|environment]] interactions.",
+        "Switch to weight optimization when prompt tuning stalls (especially on small models with weak instruction following), when you want to cut [[cost|cost]] via [[distillation|distilling]] a strong teacher into a cheaper student, or when optimized prompts bloat the [[context-window|context window]] too far."
+      ]
+    }
+  ],
+  "key_terms": [
+    "prompt-optimization",
+    "sft",
+    "rl",
+    "grpo",
+    "ppo",
+    "on-policy-distillation",
+    "rejection-sampling",
+    "distillation",
+    "self-improve",
+    "evaluation"
+  ],
+  "check_zh": [
+    "MIPROv2 为什么要分“自举示范 → 有据生成指令 → 贝叶斯组合搜索”三步走，而不是直接让大模型凭空写一条新提示词？",
+    "对比 SFT、GRPO 和同策略蒸馏：三者在“谁来生成训练轨迹”和“谁来提供多细粒度的学习信号”上分别有什么不同？",
+    "假设你的团队正在做一个依赖昂贵付费 API 且每天只有几百条反馈数据的客服 Agent，你会先选上下文优化还是权重优化？什么信号出现时才该切换策略？"
+  ],
+  "check_en": [
+    "Why does MIPROv2 split prompt optimization into bootstrapping demos, grounded instruction proposal, and Bayesian combination search instead of asking an LLM to rewrite the prompt blind?",
+    "Compare SFT, GRPO, and on-policy distillation along two axes: which policy generates the trajectories, and how dense is the learning signal?",
+    "Suppose your team runs a support agent over an API-only model with a few hundred feedback traces—would you start with context or weight optimization, and what concrete triggers would justify switching?"
+  ],
+  "watch_zh": "重点暂停在第 8–11 页（优化三支柱与时机）、第 26–63 页（MIPROv2 的完整图文步进演示）、第 84–93 页（PPO 与 GRPO 的模型数量与公式拆解）、第 97–100 页（同策略蒸馏的直觉与损失）和第 118–122 页（提示词 vs 权重选型指南）。第 15–18 页的熵测序图和第 66–68 页的 GEPA 对比图可配合讲者解说抓住核心结论即可。",
+  "watch_en": "Pause on pages 8–11 (the three pillars and when optimization pays off), pages 26–63 (MIPROv2's step-by-step walkthrough), pages 84–93 (PPO vs. GRPO memory/compute breakdown), pages 97–100 (on-policy distillation intuition and loss), and pages 118–122 (choosing context vs. weight optimization). Skim pages 15–18 (entropy probing charts) and 66–68 (GEPA result plots) at normal speed for the core takeaways."
+}

@@ -1,0 +1,171 @@
+{
+ "code": "z5",
+ "tldr_zh": "这节课讲“如何像做软件工程一样构建 Agent”：框架提供高层抽象，但底层依然受数据、系统与评测三大支柱驱动。课程先后拆解了两类主流工作流框架（声明式优化的 [[dspy|DSPy]] 与显式状态图的 [[langgraph|LangGraph]]）、四款设计取舍截然不同的开源 [[harness|脚手架]]（mini-SWE-agent、OpenHands、Pi、Open Claw），以及用 [[durable-execution|Temporal]] 和可观测工具保障长时运行的可靠性，最后总结了“从简开始、基于自建评测迭代”的工程铁律。",
+ "tldr_en": "This lecture reframes agent building as disciplined software engineering: frameworks offer helpful abstractions, yet every system rests on three pillars—data, system design, and evaluation. It walks through two contrasting workflow frameworks (declarative, optimizer-driven [[dspy|DSPy]] and explicit state-graph [[langgraph|LangGraph]]), compares four open-source [[harness|agent harnesses]] (mini-SWE-agent, OpenHands, Pi, and Open Claw), introduces [[durable-execution|Temporal]] and telemetry tools for reliable long runs, and closes with engineering best practices.",
+ "why_zh": "市面上 Agent 框架层出不穷，选错抽象层反而会把调试变成黑盒灾难。看懂 DSPy、LangGraph、开源脚手架和 Temporal 各自处在控制权光谱的哪一段，能帮你少造轮子、不盲目上复杂框架，并用针对自家业务的评测稳步迭代。",
+ "why_en": "With new agent frameworks popping up every week, picking the wrong abstraction can turn debugging into a black-box nightmare. Mapping DSPy, LangGraph, open-source harnesses, and Temporal onto the control-flow spectrum helps you avoid unnecessary complexity and improve your system through domain-specific evals.",
+ "sections": [
+  {
+   "title_zh": "什么是 Agent 工程：三大支柱与控制权光谱",
+   "title_en": "What it means to engineer agents: three pillars and the agency spectrum",
+   "pages": [
+    1,
+    18
+   ],
+   "points_zh": [
+    "框架的作用就像 PyTorch 把手写反向传播抽象成几行代码：它藏起重复细节、提升开发效率，但作为工程师仍必须懂底层原理，否则出故障时无从下手。",
+    "任何 AI 系统工程都立在三大支柱之上：数据（训练语料、[[trajectory|运行轨迹]]、示例与人类反馈）、系统或模型（基础模型、[[workflow|工作流]]或 [[agent|Agent]]），以及[[evaluation|评测]]与指标（通过率、精确匹配、[[llm-judge|模型裁判]]、[[cost|成本]]与延迟）。",
+    "从控制权（[[autonomy|自主程度]]）看，系统排成一条连续光谱：最左端是作为大软件里一个小部件的单次模型调用；中间是[[compound-ai|复合 AI 工作流]]，由代码掌握流程编排；最右端才是 [[agent|Agent]]，把控制流交给模型自己决定。",
+    "光谱的每一段都有对应工具，外加专门负责可靠性和[[observability|可观测性]]的基础设施层，共同拼出完整的 Agent 框架版图。"
+   ],
+   "points_en": [
+    "Frameworks play the role PyTorch plays for neural networks: they abstract away boilerplate so you move faster, while still expecting engineers to know what happens under the hood.",
+    "AI system engineering rests on three pillars: data (training sets, rollouts, demos, feedback), the system or model (base LLM, [[workflow|workflow]], or [[agent|agent]]), and [[evaluation|evaluation]] plus metrics (pass rate, exact match, [[llm-judge|LLM judge]], [[cost|cost]], and latency).",
+    "Control flow forms a spectrum of [[autonomy|agency]]: from a standalone model call inside regular code, to a [[compound-ai|compound workflow]] where program logic owns orchestration, to a true [[agent|agent]] where the model drives control flow.",
+    "Different frameworks target each band of that spectrum, supported underneath by dedicated tools for reliability and [[observability|observability]]."
+   ]
+  },
+  {
+   "title_zh": "DSPy：用签名、模块和优化器写“会自改进的 AI 程序”",
+   "title_en": "DSPy: declarative signatures, modules, and automatic optimizers",
+   "pages": [
+    19,
+    51
+   ],
+   "points_zh": [
+    "[[dspy|DSPy]] 把调用大模型当成写模块化程序，而非手工反复调散装提示词。它的第一层抽象是签名（Signatures），严格声明输入和输出契约——定义“要做什么”，防止输出格式五花八门。",
+    "第二层是模块（Modules），决定“怎么实现这份契约”，比如直接预测（`dspy.Predict`）、[[chain-of-thought|思维链]]（`dspy.ChainOfThought`）、多采样挑优（`dspy.BestOfN`），甚至内置的 Agent 模块（`dspy.ReAct`、`dspy.RLM`）。",
+    "第三层是最具特色的优化器（Optimizers）：只要你准备好数据和评测指标，优化器就能自动改写提示词或微调权重去最大化指标——把“数据 + 系统 + 评测”三大支柱直接变成了可跑通的自动化闭环（[[prompt-optimization|提示与上下文优化]]）。",
+    "注：第 23–50 页主要为课堂实时编程演示及备用代码页，建议结合视频看数据、指标与优化器是如何串联起来的。"
+   ],
+   "points_en": [
+    "[[dspy|DSPy]] treats LLM calls as modular programs rather than brittle hand-crafted prompts. Its first abstraction, Signatures, strictly defines input/output contracts—specifying *what* a step should produce so formats stay consistent.",
+    "Its second abstraction, Modules, specifies *how* to fulfill that contract: `dspy.Predict`, `dspy.ChainOfThought` ([[chain-of-thought|chain of thought]]), `dspy.BestOfN` ([[best-of-n|Best-of-N]]), plus built-in agent modules like `dspy.ReAct` and `dspy.RLM`.",
+    "Its third abstraction, Optimizers, takes your data and metric and automatically tunes prompts or weights to raise scores—turning the three engineering pillars into an automated [[prompt-optimization|optimization]] loop.",
+    "Note that pages 23–50 are live coding demo and backup slides; watch the lecture video to see signatures, metrics, and optimizers wired together in code."
+   ]
+  },
+  {
+   "title_zh": "LangGraph：用共享状态与有向图掌控控制流",
+   "title_en": "LangGraph: explicit control flow with shared state, nodes, and edges",
+   "pages": [
+    52,
+    77
+   ],
+   "points_zh": [
+    "与 DSPy 偏重声明式优化不同，[[langgraph|LangGraph]] 把 AI 系统画成一张显式的[[state-machine|状态图]]：整张图共享一块“状态（State）”工作区（例如当前对话历史或任务字段），所有节点都读写这块状态。",
+    "每张图都有起点（Start）和终点（End）；节点（Nodes）是读写状态的函数，边（Edges）定义执行走向；加上“条件边（Conditional Edges）”后，程序就能根据状态分支跳转或循环。",
+    "用这套抽象搭一个标准 [[agent-loop|Agent 循环]] 非常清晰：状态存消息历史，LLM 节点决定要不要调用工具，条件边在“转去 Tools 节点执行再回 LLM”和“直接走向 End 结束”之间分流（框架也提供现成的 `create_agent` 工具）。",
+    "两相比较：DSPy 擅长把契约定义和指标驱动的自动优化显式化，LangGraph 擅长把状态流转、分支循环和人工把关的控制逻辑写得明明白白。"
+   ],
+   "points_en": [
+    "Whereas DSPy centers on declarative contracts and optimizers, [[langgraph|LangGraph]] models execution as an explicit [[state-machine|state graph]] over a shared State workspace (such as the running message history).",
+    "Every graph defines Start and End markers, Nodes (functions that read from and write to state), and Edges that route control flow—including Conditional Edges for branching and loops.",
+    "An [[agent-loop|agent loop]] drops right out of this model: the LLM node inspects the message state and a conditional edge routes either to a Tools node (looping back to the LLM) or to End, with `create_agent` packaging the common setup.",
+    "The contrast is instructive: DSPy makes data-and-metric optimization explicit via signatures and modules, while LangGraph makes state transitions and branching control flow transparent."
+   ]
+  },
+  {
+   "title_zh": "四款开源 Agent 脚手架大对比：没有唯一标准答案",
+   "title_en": "Comparing four open-source agent harnesses: every design is a tradeoff",
+   "pages": [
+    78,
+    89
+   ],
+   "points_zh": [
+    "[[harness|Agent 脚手架]] 打包了围绕模型的全套工程抉择——配哪些[[tool-use|工具]]、怎么管[[memory|记忆]]与[[context-management|上下文]]、命令怎么执行——目标是在成功率、[[cost|成本]]、延迟与用户控制力之间找到适合场景的平衡。",
+    "幻灯片对比了四款风格迥异的开源设计：[[mini-swe-agent|mini-SWE-agent]] 极致精简，只给一个 [[cli|bash]] 工具、纯线性追加消息历史，且每条命令用独立的 `subprocess.run` 无状态执行；[[openhands|OpenHands]] 则更重工程化，每一步存成磁盘上的独立 JSON [[event-stream|事件]]文件（每次发给模型的消息再由事件重建），用持久 `tmux` 终端保留目录和虚拟环境，并在连续 4 次重复相同动作和结果时自动熔断停机。",
+    "Pi Agent 走极简可控路线：只有读、写、改、bash 4 个工具，系统提示词压在 1,000 Token 以内，不设[[permission|权限]]拦截，不内置规划模式或[[sub-agent|子 Agent]]，但把历史存成一棵树——允许你回到任意旧消息分叉重走。",
+    "Open Claw 则面向长驻的[[proactive-agent|主动式 Agent]]：每 30 分钟按心跳定时醒来检查（没事就回 `NO_REPLY` 保持安静），单进程 Gateway 管住所有聊天渠道，用 `AGENTS.md`、`SOUL.md`、`MEMORY.md` 等 Markdown 文件拼出身份（类似 [[agents-md|AGENTS.md]] 思路），并在凌晨 3 点跑后台任务把当天笔记整理进长期记忆。课堂最后还借 HarnessTax 与 Meta-Harness 指出：同一个模型换不同脚手架，表现会拉开巨大差距。"
+   ],
+   "points_en": [
+    "An agent [[harness|harness]] bundles concrete choices over [[tool-use|tools]], [[memory|memory]], [[context-management|context management]], and execution to balance success rate, [[cost|cost]], latency, and user control.",
+    "Four open-source harnesses illustrate very different bets. [[mini-swe-agent|mini-SWE-agent]] is stripped down: only a [[cli|bash]] tool, a strictly linear message list, and stateless `subprocess.run` calls. [[openhands|OpenHands]] records each step as a JSON [[event-stream|event]] file on disk (rebuilding prompts from events), keeps a persistent `tmux` shell so `cd` and virtualenvs stick, and halts runs after 4 identical action-result repeats.",
+    "Pi Agent stays deliberately minimal: just 4 tools (read, write, edit, bash), a system prompt under 1,000 tokens, no [[permission|permission]] gate, no plan mode or [[sub-agent|sub-agents]], yet stores history as a tree so users can branch from earlier messages.",
+    "Open Claw targets persistent [[proactive-agent|proactive]] operation: a 30-minute heartbeat wakes it up (staying silent via `NO_REPLY`), a single long-lived Gateway serves all chat channels, Markdown files (`AGENTS.md`, `SOUL.md`, `IDENTITY.md`, `USER.md`, `MEMORY.md`) define its identity, and a 3 AM job distills daily notes into memory. Slides also highlight HarnessTax and Meta-Harness to show how strongly the harness itself shifts performance."
+   ]
+  },
+  {
+   "title_zh": "长时运行的可靠性支柱：用 Temporal 做持久化编排",
+   "title_en": "Reliable long-running agents: durable orchestration with Temporal",
+   "pages": [
+    90,
+    117
+   ],
+   "points_zh": [
+    "Agent 经常要跑很久、调一堆可能超时或报错的外部接口，一旦进程崩溃重头再来既烧钱又可能重复扣款。软件工程积累下来的[[orchestration|编排]]实践在这里同样管用。",
+    "[[durable-execution|Temporal]] 的执行模型把“容易失败的活”和“串流程的逻辑”拆开：活动（Activities）是会出错、需要[[retry|重试]]的功能单元（比如调模型或调 API），工作流（Workflows）负责按确定顺序把这些活动串起来。",
+    "背后的 Temporal Server 会把执行历史与状态持久化保存下来，并通过工作流队列和活动队列把任务分发给各自的 Worker 进程。哪怕某台机器中途宕机，换台机器也能照着历史记录断点续跑，不会丢状态。",
+    "第 99–117 页是围绕持久化工作流、不稳定活动自动重试和服务端定时编排的现场编程演示及备用页，体现了“容错不应靠手写一堆 `try/except` 硬扛”。"
+   ],
+   "points_en": [
+    "Agents run for long stretches and call flaky external services; if a process crashes halfway through, restarting from scratch wastes money and risks duplicate side effects. Battle-tested software [[orchestration|orchestration]] solves this.",
+    "[[durable-execution|Temporal]] separates fragile work from coordination: Activities are individual units that can fail and require [[retry|retries]] (like LLM or API calls), while Workflows link those activities together cleanly.",
+    "A central Server persists execution history and state storage, dispatching work through separate Workflow and Activity Task Queues to dedicated Workers—so crashes resume cleanly from saved state instead of losing progress.",
+    "Pages 99–117 walk through live-demo and backup code covering durable workflows, retrying flaky activities, and server-side timing."
+   ]
+  },
+  {
+   "title_zh": "可观测性与遥测：看不见就修不好",
+   "title_en": "Observability and telemetry: you cannot debug what you cannot see",
+   "pages": [
+    118,
+    122
+   ],
+   "points_zh": [
+    "多步 Agent 出错时，往往不是最后一句答错了，而是十步之前某次工具返回异常或上下文悄悄漂移。光看最终输出根本无从排查，必须把每一步调用链完整记下来。",
+    "课堂列举了三款常用的[[observability|可观测性]]与追踪平台：MLflow、LangSmith 和 LangFuse，用来记录提示词、工具入参出参、延迟、费用与完整[[trajectory|轨迹]]。",
+    "总结来说，单靠调通一个循环只是“搭了个 Agent”；把[[evaluation|评测]]、[[monitoring|线上监控]]和持久化编排全部补齐，才算真正在“工程化构建 Agent”。"
+   ],
+   "points_en": [
+    "When a multi-step agent goes wrong, the root cause is often a subtle tool glitch or context drift ten turns earlier—impossible to diagnose from the final answer alone.",
+    "The lecture highlights three widely used [[observability|observability]] and tracing tools—MLflow, LangSmith, and LangFuse—for capturing prompts, tool payloads, latency, cost, and full [[trajectory|trajectories]].",
+    "The takeaway is crisp: wiring up a loop builds a prototype, whereas adding [[evaluation|evals]], [[monitoring|monitoring]], and durable execution is what separates demoing an agent from engineering one."
+   ]
+  },
+  {
+   "title_zh": "工程最佳实践与框架陷阱",
+   "title_en": "Engineering best practices and framework pitfalls",
+   "pages": [
+    123,
+    132
+   ],
+   "points_zh": [
+    "第一条铁律是“保持简单”：能用固定[[workflow|工作流]]搞定的事就别硬上全自主 Agent；真要做 Agent 时也要精挑细选工具，别一股脑塞满；如果手里数据充沛，甚至可以考虑端到端优化模型本身。",
+    "第二条是“让故障可见且可恢复”：全面追踪模型调用、工具调用、状态变更和报错，设好超时、重试上限与执行预算；遇到工具报错时可以把清晰错误信息抛回给 Agent 让它自我修正（幻灯片提到 Shepherd 作为案例）。",
+    "第三条是“拿评测做一切决策的锚点”：按业务选对指标（准确率、[[cost|成本]]、延迟），覆盖典型任务、边缘情形和失败场景。讲师特别提醒：除非你在做通用编程脚手架，否则别盯着通用编程[[benchmark|基准]]刷分，而要建一套贴合自己领域的专属评测集！",
+    "最后警惕框架的代价：抽象层叠得越高，离底层越远，出问题时越难定位根因——务必亲自去读追踪记录（[[error-analysis|错误分析]]），并权衡引入外部库带来的长期维护依赖。Agent 工程本质是一个“构建 → 运行 → 评测 → 改进”的持续循环。"
+   ],
+   "points_en": [
+    "Rule one—keep it simple: do not force a full agent when a fixed [[workflow|workflow]] fits the job, curate your tool list carefully, and consider end-to-end model optimization if you have ample data.",
+    "Rule two—make failures observable and recoverable: trace model calls, tool calls, state changes, and errors; enforce timeouts, retry caps, and budgets; and surface clean error messages back to the agent so it can recover (with Shepherd noted as an example).",
+    "Rule three—ground every design choice in [[evaluation|evals]]: pick metrics wisely across quality, [[cost|cost]], and latency, covering edge cases and failure paths. Unless you are building a general coding harness, stop climbing generic coding [[benchmark|benchmarks]] and build your own custom domain eval.",
+    "Finally, respect framework tradeoffs: deeper abstractions hide underlying bugs and add library maintenance burden, so always inspect raw traces ([[error-analysis|error analysis]]). Agent engineering is a continuous cycle of build, run, evaluate, and improve."
+   ]
+  }
+ ],
+ "key_terms": [
+  "orchestration",
+  "dspy",
+  "langgraph",
+  "harness",
+  "durable-execution",
+  "observability",
+  "state-machine",
+  "openhands",
+  "mini-swe-agent",
+  "evaluation"
+ ],
+ "check_zh": [
+  "DSPy 和 LangGraph 分别用什么核心抽象来组织一个 AI 系统？如果你的项目重点在于“有标注数据和指标、想自动把提示词调到最高分”，或者重点在于“需要清晰分支循环和人工介入”，分别更适合哪一个？",
+  "对比 mini-SWE-agent、OpenHands、Pi Agent 和 Open Claw 这四款脚手架，挑出其中两款，说明它们在“工具数量、历史存储结构、执行环境状态”上做了哪些相反的取舍？",
+  "为什么长时运行的 Agent 需要 Temporal 这类持久化编排工具和 LangSmith/LangFuse 这类可观测工具？并且为什么讲师建议大多数团队不要拿通用编程基准来指导迭代？"
+ ],
+ "check_en": [
+  "What core abstractions distinguish DSPy from LangGraph? Which would you reach for if your priority is (a) automatically tuning prompts against a labeled metric, vs. (b) explicitly controlling stateful branches and loops?",
+  "Pick two of the four harnesses—mini-SWE-agent, OpenHands, Pi Agent, and Open Claw—and contrast their opposite bets on tool count, history storage, and execution state.",
+  "Why do long-running agents need durable orchestration (like Temporal) and tracing tools (like LangSmith or LangFuse), and why do the instructors warn most teams against optimizing on generic coding benchmarks?"
+ ],
+ "watch_zh": "这节课包含三段现场编程演示（DSPy 第 23–50 页、LangGraph 第 59–75 页、Temporal 第 99–117 页），只翻幻灯片会看到大量“Backup Slide”占位，建议直接看视频里的实操节奏；最值得暂停精读的是第 12–16 页（三大支柱与控制权光谱）、第 82–85 页（四款开源脚手架的精炼对照）以及第 124–130 页的工程最佳实践。",
+ "watch_en": "Three chunks of the deck are live-coding demos with backup placeholders (DSPy pages 23–50, LangGraph 59–75, Temporal 99–117)—watch the video for those code walkthroughs rather than skimming blank slides. Pause closely on pages 12–16 (three pillars and the agency spectrum), pages 82–85 (the four open-source harness profiles), and pages 124–130 on engineering best practices."
+}

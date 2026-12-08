@@ -1,0 +1,95 @@
+{
+  "code": "z14",
+  "tldr_zh": "这节课是主讲人 Diyi Yang 与斯坦福计算机科学兼职教授、DeepLearning.AI 创始人兼 Coursera 联合创始人吴恩达（Andrew Ng）的炉边对谈。本场对谈没有公开幻灯片，这份笔记依据课程官方简介整理了背景定位与观影思考抓手，方便你边看视频边用右侧笔记本记录原话与启发。",
+  "tldr_en": "This session is a fireside chat between Diyi Yang and Andrew Ng—founder of DeepLearning.AI, co-founder of Coursera, founding lead of Google Brain, and Adjunct Professor of Computer Science at Stanford. Because no public slides accompany the conversation, these notes provide a concise viewing guide grounded in the official course listing so you can focus on the video and capture your own notes.",
+  "why_zh": "整门课在讲完基础模块、架构设计、数据与基准后插入这场对谈，正是从技术细节抽身、听一线实践者与教育者把 [[agentic|智能体]] 工作流、[[evaluation|评测]]驱动开发和行业落地趋势串起来的好机会。",
+  "why_en": "Placed right inside the Evaluation module after foundations, design patterns, and data, this conversation zooms out from implementation details to connect [[agentic|agentic]] workflows, [[evaluation|eval]]-driven iteration, and real-world adoption.",
+  "sections": [
+    {
+      "title_zh": "对谈背景与导读用法（无公开幻灯片）",
+      "title_en": "Session context and how to use this guide (no public slides)",
+      "pages": null,
+      "points_zh": [
+        "本讲由课程主讲 Diyi Yang 主持，嘉宾吴恩达（Andrew Ng）兼具学术研究与产业创业经历：曾创立并领导 Google Brain、联合创办 Coursera、创办 DeepLearning.AI，并在斯坦福担任计算机科学兼职教授。",
+        "由于炉边对谈不配公开幻灯片，本页不按页码分段，也不替嘉宾编造未公开的逐字观点，只结合课程所处模块整理背景脉络与听讲问题清单。",
+        "建议一边在页内播放视频，一边利用笔记本的“插入时间点”功能，把让你眼前一亮的案例、判断和反直觉观点直接记下来。"
+      ],
+      "points_en": [
+        "Hosted by course instructor Diyi Yang, the fireside chat features Andrew Ng—founding lead of Google Brain, co-founder of Coursera, founder of DeepLearning.AI, and Adjunct Professor of Computer Science at Stanford.",
+        "Because a fireside chat has no public slide deck, this guide avoids page ranges and does not invent quotes; instead, it frames where the session sits in the course and what questions to listen for.",
+        "Keep the in-page video player open alongside the notebook and drop timestamped notes whenever a concrete example, workflow lesson, or contrarian claim stands out."
+      ]
+    },
+    {
+      "title_zh": "为什么安排在“评测模块”正中间？",
+      "title_en": "Why this chat sits in the middle of the Evaluation module",
+      "pages": null,
+      "points_zh": [
+        "在 CS329Z 课表里，本场对谈夹在 z13（基准设计基础）与 z15（[[llm-judge|模型当评委]]与评测基础设施）之间，前面刚刚学完[[workflow|工作流与智能体]]、[[tool-use|工具调用]]、[[multi-agent|多智能体]]与[[data-flywheel|数据工程]]。",
+        "把技术积木拼成能上线的产品时，最大的瓶颈往往不是选哪家底座模型，而是团队能不能快速跑通“搭建原型 → 看失败案例做[[error-analysis|错误分析]] → 用 [[evaluation|eval]] 验证改进”的工程节奏。",
+        "打个比方，前面几讲像在教你怎么造发动机和仪表盘，炉边对谈则像请老司机聊真实路况下该怎么开、哪些地方最容易翻车。"
+      ],
+      "points_en": [
+        "On the CS329Z schedule, this talk sits directly between z13 (benchmark design) and z15 ([[llm-judge|LLM-as-a-judge]] and eval infrastructure), right after modules on [[workflow|workflows vs. agents]], [[tool-use|tool use]], [[multi-agent|multi-agent]] systems, and [[data-flywheel|agent data]].",
+        "When turning building blocks into real products, the bottleneck is often less about picking a frontier model and more about running a fast loop of prototyping, [[error-analysis|error analysis]], and [[evaluation|eval]]-driven iteration.",
+        "If earlier lectures explain how to build the engine and gauges, a fireside chat is like hearing a veteran driver talk through real road conditions and where teams usually skid."
+      ]
+    },
+    {
+      "title_zh": "与本课主线的呼应点：从工作流到产品落地",
+      "title_en": "Threads connecting back to the rest of CS329Z",
+      "pages": null,
+      "points_zh": [
+        "**系统思维 vs. 单模型思维**：对应 z1 的 [[compound-ai|复合 AI 系统]] 与 z6 的设计模式——看嘉宾如何看待“拆成多步迭代工作流”与“等待下一代更强模型”之间的取舍。",
+        "**评测与错误分析优先**：对应 z13/z15 的主线——留意嘉宾如何谈团队在早期没有大基准时，怎样从小规模样本和 [[error-analysis|错误分析]] 起步，避免盲目调提示词或过早做重型微调。",
+        "**工具、脚手架与组织分工**：对应 z4–z6 的 [[harness|脚手架]] 工程和 [[future-of-work|Agent 与未来工作]]——关注他对 AI 辅助编码、产品经理与工程师角色演变的判断。"
+      ],
+      "points_en": [
+        "**Systems vs. single models**: echoing z1's [[compound-ai|compound AI systems]] and z6's design patterns, listen for how the speakers weigh multi-step [[agentic|agentic]] workflows against waiting for the next base model.",
+        "**Evals and error analysis first**: tying directly into z13 and z15, note how teams start with small test sets and disciplined [[error-analysis|error analysis]] before investing in heavy fine-tuning.",
+        "**Scaffolds and changing roles**: linking to z4–z6 [[harness|harness]] engineering and [[future-of-work|the future of work]], track how the conversation frames AI-assisted coding and evolving product/engineering workflows."
+      ]
+    },
+    {
+      "title_zh": "看视频时建议带着记录的四个问题",
+      "title_en": "Four questions to track while watching",
+      "pages": null,
+      "points_zh": [
+        "问题一（落地节奏）：从 0 到 1 做一个 [[agent|Agent]] 应用时，嘉宾建议先搭 [[workflow|工作流]]、先写 [[evaluation|评测]]，还是先做自主探索？",
+        "问题二（投入重心）：在提示词工程、[[harness|脚手架]]改造、数据采集与模型微调之间，什么信号说明该切换到下一档投入？",
+        "问题三（常见误区）：哪些团队在落地 [[agentic|Agentic]] 系统时最容易踩坑——是低估了 [[error-analysis|错误分析]]，还是把本该用确定性代码的步骤硬塞给了模型？",
+        "问题四（个人与行业）：面对快速演进的模型和工具链，做产品或工程的人应该优先打磨哪几项长期不过时的能力？"
+      ],
+      "points_en": [
+        "Question 1 (getting started): When building an [[agent|agent]] product from scratch, do the speakers recommend starting with structured [[workflow|workflows]], early [[evaluation|evals]], or open-ended autonomy?",
+        "Question 2 (where to invest): Across prompting, [[harness|harness]] engineering, data, and model training, what signals tell a team it is time to move up the stack?",
+        "Question 3 (common pitfalls): What mistakes trip up production [[agentic|agentic]] teams most often—skipping [[error-analysis|error analysis]], or handing deterministic logic to an LLM?",
+        "Question 4 (durable skills): As models and frameworks shift rapidly, which product and engineering skills stay most valuable over time?"
+      ]
+    }
+  ],
+  "key_terms": [
+    "agent",
+    "workflow",
+    "evaluation",
+    "error-analysis",
+    "compound-ai",
+    "tool-use",
+    "multi-agent",
+    "harness",
+    "data-flywheel",
+    "future-of-work"
+  ],
+  "check_zh": [
+    "这场对谈里最打动你的 1–2 个关于 Agent 工程或评测迭代的观点是什么？它们能怎么用到你正在做或计划做的项目里？",
+    "对谈中提到的经验，与你在 CMU 11-768 或 CS329Z 前半段学到的架构/评测原则有哪些互相印证，又有哪些不同侧重？",
+    "如果要向一位没看过视频的同事用三句话转述这场炉边对谈的核心收获，你会怎么总结？"
+  ],
+  "check_en": [
+    "What were the one or two sharpest lessons from this fireside chat about agent engineering or eval-driven iteration, and how would you apply them to your own project?",
+    "Where did the conversation reinforce principles from earlier CS329Z or CMU 11-768 lectures, and where did it emphasize a different angle?",
+    "How would you summarize the core takeaway of this talk in three sentences for a teammate who has not watched it?"
+  ],
+  "watch_zh": "本场为纯对话形式的炉边对谈、没有幻灯片，适合 1.25–1.5 倍速连续观看；听到关于工程迭代节奏、评测习惯或行业机会的具体例子时，顺手在右侧笔记点一下时间点做摘录即可。",
+  "watch_en": "This is a conversational fireside chat with no slides, making it easy to watch straight through at a comfortable playback speed; pause to drop timestamped takeaways in your notebook whenever concrete advice on eval workflows or product strategy comes up."
+}

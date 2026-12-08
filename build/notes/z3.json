@@ -1,0 +1,173 @@
+{
+ "code": "z3",
+ "tldr_zh": "这节课先交代了课程大项目的评测标准，接着完整拆解了 [[rag|检索增强生成（RAG）]] 的全流程：为什么不靠模型硬背而要按需查资料、经典 RAG 如何把检索器与生成器联合训练、文档怎么[[chunking|分块]]与建索引（Contextual Retrieval、Late Chunking、RAPTOR、HNSW）、从 BM25 到 DPR、[[hybrid-search|混合检索]] 与 ColBERT 的速度精度权衡，以及让 Agent 自己决定何时查、怎么查的 [[agentic-rag|自主式 RAG]] 和三大类常见故障。",
+ "tldr_en": "After framing course project expectations around rigorous evaluation, this lecture walks end to end through [[rag|Retrieval-Augmented Generation (RAG)]]: why live lookup beats memorization, how classic RAG combines a retriever and generator, how documents are [[chunking|chunked]] and indexed (Contextual Retrieval, Late Chunking, RAPTOR, HNSW), how BM25, DPR, [[hybrid-search|hybrid search]], cross-encoders, and ColBERT trade latency for accuracy, and how [[agentic-rag|Agentic RAG]] puts retrieval inside the loop—closing with a map of common RAG failures.",
+ "why_zh": "几乎所有接企业文档、代码库或实时数据的 Agent 都要用到检索，但“随便切块 + 向量库一查”往往上线就漏答案或被脏文本带偏。搞懂分块、混合检索、重排序和三类故障，能帮你快速定位到底是没召回、模型没看进去，还是被恶意文档注入了。",
+ "why_en": "Almost every agent grounded in company docs, codebases, or live records relies on retrieval, yet naive chunking plus a vector store routinely misses facts or falls for noisy snippets. Knowing chunking strategies, hybrid search, reranking, and the three failure buckets lets you pinpoint whether the bug is missed recall, reader distraction, or retrieved prompt injection.",
+ "sections": [
+  {
+   "title_zh": "课程大项目导览：别做“只跑通一次”的演示",
+   "title_en": "Course project kickoff: why a one-off demo is not enough",
+   "pages": [
+    1,
+    9
+   ],
+   "points_zh": [
+    "课程项目鼓励 1–3 人组队，围绕构建、数据或安全评测三大方向亲手做一个 Agent 系统，尽早确定它要完成的任务、数据或接口来源、所用框架与核心研究问题。",
+    "讲师特别强调严密[[evaluation|评测]]：只靠某个精心挑选的例子跑通一次的演示拿不到高分。团队必须早早定义成功标准，结合代码自动打分、[[llm-judge|让模型当评委]]或人工评估来度量结果。",
+    "一份扎实的项目报告需要覆盖批量任务、设置对照基线，并做系统的[[error-analysis|错误分析]]——讲清楚 Agent 在哪儿失败、为什么失败。",
+    "最务实的开工建议是“先拿数据、每周稳步推进”：有真实数据和清晰问题，结果才能教会别人新东西。"
+   ],
+   "points_en": [
+    "Course projects (1–3 students) ask teams to design, build, and evaluate an agentic system—defining its task, data or APIs, framework, and research question right from the start.",
+    "Rigorous [[evaluation|evaluation]] is non-negotiable: a demo that works once will not score well. Teams must define success early and measure it with code graders, [[llm-judge|LLM-as-a-judge]], human ratings, or a combination.",
+    "Strong reports test across many tasks, compare against clear baselines, and include [[error-analysis|error analysis]] showing where and why the system breaks.",
+    "The top practical advice is to secure your data first and iterate weekly so your experiments actually yield transferable lessons."
+   ]
+  },
+  {
+   "title_zh": "为什么需要检索？从“检索-阅读”到 RAG 起源",
+   "title_en": "Why retrieve? From Retriever-Reader QA to RAG",
+   "pages": [
+    10,
+    14
+   ],
+   "points_zh": [
+    "如果问“这周哪场答疑排队人最少”，纯 [[llm|大语言模型]] 只能凭常识瞎猜“周三下午通常安静”；接上检索查到过去三周排队日志（周二下午 4 点平均 14 人、周四上午 9 点 3 人）后，模型立刻给出准确答案。",
+    "把知识放在外部库里按需查取，有两大天然优势：一是动态更新成本低（增删改文档即可，不必重训模型）；二是可验证性强，模型可以附上指向原始文档的[[citation|引用]]，让答案[[grounding|有据可依]]。",
+    "这套思路脱胎于经典的开放域问答“检索器-阅读器”两段式架构：先用稀疏[[retriever|检索器]]（如 TF-IDF）从海量文档中挑出前 K 段候选，再交给阅读理解模型或零样本 LLM 读出最终答案。",
+    "为了弥补稀疏词频匹配的局限，研究界进一步演化出 REALM、DPR 和 [[rag|RAG]] 等基于神经向量表示的检索增强框架。"
+   ],
+   "points_en": [
+    "Ask a standalone [[llm|LLM]] which office hour is least crowded this week and it can only guess from stereotypes; pair it with retrieval over recent queue logs (Tuesday 4pm averaging 14 students vs. Thursday 9am averaging 3) and it answers accurately.",
+    "External retrieval gives two big wins over baking facts into weights: it is dynamic (just update the document store) and verifiable, because the model can attach [[citation|citations]] that keep answers [[grounding|grounded]].",
+    "This pattern grew out of the classic Retriever-Reader pipeline for open-domain QA: a sparse [[retriever|retriever]] (such as TF-IDF) fetches top-K passages from a corpus, and a neural reader or zero-shot LLM extracts the answer.",
+    "Moving beyond keyword overlap led to neural retrieval and generation architectures including REALM, DPR, and [[rag|RAG]]."
+   ]
+  },
+  {
+   "title_zh": "经典 RAG 拆解：检索器与生成器如何配合",
+   "title_en": "Inside classic RAG: pairing a dense retriever with a generator",
+   "pages": [
+    15,
+    21
+   ],
+   "points_zh": [
+    "经典的 [[rag|RAG]] 由两部分组成：密集[[retriever|检索器]] `p(z|x)` 为查询 `x` 找回最相关的前 K 段文档 `z`，生成器 `p(y|x, z)` 把查询和文档拼在一起逐词写出答案，最后按各文档的检索概率加权汇总。",
+    "汇总方式有两种变体：RAG-Sequence 选定同一篇文档生成整段回答；RAG-Token 则在吐出每一个词时都重新对前 K 篇文档加权，允许一句话融合多篇来源的证据。",
+    "在原论文实现中，检索器用的是双塔 BERT 的 DPR，通过最大内积搜索（MIPS）找前 K 段；生成器用的是编解码器架构的 BART，两者可以通过最小化负边际对数似然联合训练。",
+    "在 Natural Questions、TriviaQA、WebQuestions 等开放域问答（以精确匹配衡量）以及 Jeopardy 问题生成的人工评审中，经典 RAG 验证了外挂检索的明显优势。"
+   ],
+   "points_en": [
+    "Classic [[rag|RAG]] couples a dense [[retriever|retriever]] `p(z|x)` that fetches the top-K passages for query `x` with a generator `p(y|x, z)` that produces tokens conditioned on both `x` and `z`, weighting each passage by its retrieval probability.",
+    "There are two marginalization modes: RAG-Sequence uses one passage for the entire answer, whereas RAG-Token can shift passage weights at every generated token to blend evidence across documents.",
+    "In the original paper, the retriever is DPR (separate BERT encoders for queries and documents searched via Maximum Inner Product Search) and the generator is BART, trained jointly via negative marginal log-likelihood.",
+    "Evaluated on open-domain QA benchmarks (Natural Questions, TriviaQA, WebQuestions, CuratedTrec) and human-judged Jeopardy generation, RAG demonstrated strong gains over parametric-only models."
+   ]
+  },
+  {
+   "title_zh": "向量表示与分块策略：别把上下文切丢了",
+   "title_en": "Embeddings, chunking, and preserving document context",
+   "pages": [
+    22,
+    31
+   ],
+   "points_zh": [
+    "检索需要把文本变成固定维度的[[embedding|向量嵌入]]，再用余弦相似度或内积衡量远近。向量粒度多种多样：词级（word2vec）、上下文词元级（BERT）、段落级（Sentence-BERT、DPR、E5）、多模态（CLIP）乃至图向量。",
+    "把长文档切成检索单元叫[[chunking|分块]]：固定长度（常见 100–500 Token）切太小会丢语境、切太大又把多主题混成一团，通常配 10%–20% 重叠防止把关键句子拦腰截断；也可以按标题段落做语义分块、附带元数据，或让 LLM 找自然断点。",
+    "光靠普通分块会遇到“断章取义”难题。比如财报里一句“公司营收环比增长 3%”，切出来就丢了公司名和季度。Contextual Retrieval（上下文检索）在入库前先让 LLM 读全文，给每块补上一句简短定位（如“摘自 ACME 公司 2023 年 Q2 财报，Q1 营收 3.14 亿美元”），再配合[[hybrid-search|混合检索]]大幅降低召回失败率。",
+    "如果不想为每一块都多调一次 LLM、也不想增加额外 Token，可以用 Late Chunking（延迟分块）：先用长上下文编码器把整篇文档一次性编码，再按各块起止位置对词元向量做平均池化，把全文语境直接留进向量里。"
+   ],
+   "points_en": [
+    "Vector retrieval encodes text into fixed-size [[embedding|embeddings]] and compares them via cosine similarity or inner product. Encoders span static words (word2vec), contextual tokens (BERT), passages (Sentence-BERT, DPR, E5), multimodal spaces (CLIP), and graphs.",
+    "Splitting documents into units is called [[chunking|chunking]]: fixed-size chunks (commonly 100–500 tokens) risk losing context if too small or blurring topics if too big, so 10–20% overlap protects boundary sentences; semantic/heading splits, metadata enrichment, and LLM-guided breakpoints offer structured alternatives.",
+    "Isolated chunks often lose crucial framing—a snippet saying “revenue grew by 3% over the previous quarter” omits which company and when. Contextual Retrieval prompts an LLM with the full document to prepend a brief situating blurb (e.g., ACME Corp's Q2 2023 SEC filing and $314M Q1 revenue) before indexing with [[hybrid-search|hybrid search]], cutting retrieval failures.",
+    "Late Chunking avoids extra LLM calls and tokens: encode the entire document first with a long-context encoder, then mean-pool the token vectors inside each chunk span so surrounding context stays baked into each chunk vector."
+   ]
+  },
+  {
+   "title_zh": "树状与图状索引，以及用 HNSW 做高速向量搜索",
+   "title_en": "Hierarchical and graph indexes, plus fast vector search with HNSW",
+   "pages": [
+    32,
+    38
+   ],
+   "points_zh": [
+    "有些问题（比如“整个故事的核心主题是什么”）的答案散落在全文，单靠一块原文答不上来。RAPTOR 采用自底向上的树状索引：把分块聚类、用 LLM 写摘要、再对摘要向量化并逐层往上归并——搜细节命中叶子，搜主题命中高层摘要（幻灯片用灰姑娘故事作对比）。",
+    "类似地，GraphRAG 先借助 LLM 从文档抽取出实体与社区结构建成知识图谱，专门应对需要跨文档综合的全局提问。",
+    "索引建好后，面对海量向量，逐一扫描的精确搜索复杂度是 O(N·d)，太慢了。工程上普遍用近似最近邻（ANN），用极小的召回损失换取数量级的提速：比如倒排文件 IVF（先聚类只查最近几个簇）和乘积量化 PQ（把向量压成短编码省内存）。",
+    "最常用的图索引是 HNSW（分层可导航小世界图）：像坐交通网一样，底层放全部节点、越往上节点越稀疏；搜索时从顶层大步贪心跳向目标，卡住了再往下一层精搜，大约只需 log N 跳就能以高召回率找到近邻。"
+   ],
+   "points_en": [
+    "Big-picture questions (like “what is the central theme?”) span a whole document and defeat single-chunk lookup. RAPTOR builds a bottom-up summary tree—embedding chunks, clustering them, summarizing each cluster with an LLM, and repeating—so detail queries hit leaves while thematic queries hit upper nodes.",
+    "GraphRAG takes another structured route, using an LLM to extract a graph and detect communities for query-focused global summarization.",
+    "At scale, exact brute-force vector search takes O(N·d) per query. Approximate Nearest Neighbor (ANN) trades a tiny bit of recall for huge speedups: IVF clusters vectors and probes only nearby centroids, while Product Quantization (PQ) compresses vectors into short codes.",
+    "HNSW builds a multi-layer proximity graph—dense at the bottom, sparse highways on top. Search greedily hops across the top layer and drops down whenever it gets stuck, finding neighbors in roughly log N hops with high recall."
+   ]
+  },
+  {
+   "title_zh": "检索器大比拼：BM25、DPR、混合检索与 ColBERT",
+   "title_en": "Comparing retrievers: BM25, DPR, hybrid search, cross-encoders, and ColBERT",
+   "pages": [
+    39,
+    54
+   ],
+   "points_zh": [
+    "至今仍被广泛使用的 BM25 是基于词重叠的稀疏[[retriever|检索器]]：词在全库越稀罕（IDF 越高）、在当前文档出现越多（但有饱和上限，防堆词刷分），再结合文档长度归一化，算出相关性得分。评估检索器常用 Hit@k、Failed@k、关注排位的 nDCG@k、MRR@k 以及 Recall@k。",
+    "密集检索器 DPR 用对比学习（批内负例 + BM25 挑出的难负例）训练双塔编码器，只需约 1,000 对问答数据就能在语义匹配上超过 BM25。但它和 BM25 各有盲区：BM25 抓不住同义改写，密集检索常漏掉精确的报错码或产品编号。",
+    "因此工业界标配是[[hybrid-search|混合检索]]：两路都查，再用倒数排名融合（RRF，常用常数 k=60）只按名次合并榜单，免去调分数尺度的麻烦。要进一步提精度，可以用交叉编码器做[[reranking|重排序]]——让查询和候选段落一起进模型做全注意力打分，但计算极慢（幻灯片实测 BERT-base 扫 1,000 段要 10,700 毫秒），只能用来精排一小份候选。",
+    "ColBERT 的“延迟交互”折中得极巧妙：离线为文档的每个词元保留一个向量，查询时独立编码并用 MaxSim 在词元级别匹配。幻灯片对比显示：BM25 约 62 毫秒、DPR 几十毫秒、ColBERT 端到端约 458 毫秒，它在速度和词元级精度之间取得了平衡，代价是按词元存储让索引体积变大。"
+   ],
+   "points_en": [
+    "BM25 remains a workhorse sparse [[retriever|retriever]]: it scores exact word overlap using term rarity (IDF), saturating term frequency, and document-length normalization. Retrievers are tracked with metrics like Hit@k, Failed@k, rank-sensitive nDCG@k and MRR@k, and Recall@k.",
+    "Dense Passage Retrieval (DPR) trains a bi-encoder with contrastive loss (in-batch negatives plus hard BM25 negatives) and beats BM25 with as few as 1,000 QA pairs. Yet the two fail on opposite cases: BM25 misses paraphrases, while dense vectors miss rare literals like error codes and IDs.",
+    "That is why production stacks use [[hybrid-search|hybrid search]] with Reciprocal Rank Fusion (RRF, typically k=60), merging ranked positions without per-corpus score tuning. For higher precision on a shortlist, a cross-encoder performs [[reranking|reranking]] with joint full attention, though it is far too slow to scan a full corpus (10,700 ms per 1k passages for BERT-base in the slide table).",
+    "ColBERT's late interaction balances speed and precision: it encodes queries and passages separately while storing token-level vectors, then matches tokens via MaxSim. In the slide's comparison, ColBERT runs in 458 ms end-to-end (vs. 62 ms for BM25 and tens of ms for DPR), delivering fine-grained accuracy at the cost of larger token-level indexes."
+   ]
+  },
+  {
+   "title_zh": "把检索放进循环：Agentic RAG 与三大类故障",
+   "title_en": "Putting retrieval in the loop: Agentic RAG and RAG failure modes",
+   "pages": [
+    55,
+    63
+   ],
+   "points_zh": [
+    "传统 RAG 是一锤子买卖：来一个问题、固定查一次、直接作答。它既不会判断“要不要查”，也不会改写查询词，更不知道查回来的资料够不够用。",
+    "[[agentic-rag|自主式 RAG]] 把检索变成 [[agent-loop|Agent 循环]] 里的一个[[action|动作]]，让模型自主做三项决策：直接答还是去检索、发什么查询、结果满意了没有。代表工作包括学会边检边自评并生成的 Self-RAG，以及用[[rl|强化学习]]优化多轮搜索推理[[trajectory|轨迹]]的 Search-R1。",
+    "课程最后把 RAG 常见翻车归成三面：检索侧有召回天花板（没找着就神仙难救）、索引过期和[[permission|权限]]泄露（查出了用户无权看的内容）；阅读侧有[[lost-in-middle|中间遗忘]]、被相似但无关片段分散注意力，以及多份证据互相打架。",
+    "一旦套进多步循环，还会冒出循环侧的新毛病：早期一步查错导致错误滚雪球、缺少明确停止条件而无休止搜索，以及检索到的外部网页或文档里藏着[[prompt-injection|提示词注入]]，直接把 Agent 带偏。"
+   ],
+   "points_en": [
+    "Standard RAG is a one-shot pipe: run one lookup and answer. It never decides whether retrieval is needed, how to reformulate the query, or when evidence is sufficient.",
+    "[[agentic-rag|Agentic RAG]] turns lookup into an [[action|action]] inside the [[agent-loop|agent loop]] with three decisions: retrieve or answer directly, what query to issue, and whether to stop. Key examples include Self-RAG (which retrieves, critiques relevance, and generates) and Search-R1 (which optimizes multi-turn search reasoning [[trajectory|trajectories]]).",
+    "The lecture maps RAG failures across three fronts. Retrieval-side: recall ceilings, stale indexes, and [[permission|permission]] leaks exposing unauthorized docs. Reader-side: [[lost-in-middle|lost in the middle]], distraction by look-alike irrelevant chunks, and conflicting evidence.",
+    "Loop-side failures add three more traps: early mistakes compounding across turns, missing stopping rules, and [[prompt-injection|prompt injection]] hidden inside retrieved text that hijacks the agent's behavior."
+   ]
+  }
+ ],
+ "key_terms": [
+  "rag",
+  "retriever",
+  "chunking",
+  "embedding",
+  "hybrid-search",
+  "reranking",
+  "agentic-rag",
+  "lost-in-middle",
+  "citation",
+  "prompt-injection"
+ ],
+ "check_zh": [
+  "假设你要为一个包含大量错误码和长篇制度文档的公司知识库搭 RAG，为什么不能只用 BM25 或只用向量检索？请说明混合检索 + RRF + 重排序的配合方式。",
+  "Contextual Retrieval 和 Late Chunking 都是为了解决“切块后丢上下文”，它们各自怎么做到？在成本和延迟上有什么取舍？",
+  "把检索从单轮 RAG 升级成多轮 Agentic RAG 后，除了检索侧和阅读侧的老问题，还会多出哪三类“循环侧”风险？"
+ ],
+ "check_en": [
+  "If you are building RAG over a company corpus mixing cryptic error codes with long policy docs, why is neither BM25 nor dense retrieval alone enough? Explain how hybrid search, RRF, and reranking fit together.",
+  "Both Contextual Retrieval and Late Chunking preserve document context across chunk boundaries—how do they differ in mechanism, cost, and latency?",
+  "When moving from one-shot RAG to multi-turn Agentic RAG, what three loop-side failure modes appear on top of retrieval-side and reader-side issues?"
+ ],
+ "watch_zh": "第 1–8 页是课程项目说明，非选课同学可快速浏览（但第 5 页的评测原则很实用）。重点暂停第 24–30 页（分块对比、Contextual Retrieval 与 Late Chunking）、第 49–54 页（混合检索 RRF 与四类检索器速度/能力对照表），以及第 56–63 页的 Agentic RAG 与三类故障清单。",
+ "watch_en": "Skim the course project logistics on pages 1–8 (though page 5's eval checklist is worth noting). Pause on pages 24–30 (chunking variants, Contextual Retrieval, and Late Chunking), pages 49–54 (RRF and the retriever speed-vs-accuracy comparison table), and pages 56–63 on Agentic RAG and the three-part failure taxonomy."
+}

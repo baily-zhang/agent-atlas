@@ -1,0 +1,193 @@
+{
+ "code": "z2",
+ "tldr_zh": "这节课面向构建 [[agent|Agent]] 的工程师，自底向上讲透 [[llm|大语言模型]] 的关键内部机制：从概率预测与采样解码，到标准 Transformer 与[[linear-attention|线性注意力]]的效率权衡，再到预训练、中期训练与[[rlvr|可验证奖励强化学习]]。后半段把底层原理直接连回 Agent 实践：预填充与解码的硬件瓶颈、[[test-time-compute|推理时算力]]扩展、[[constrained-decoding|受限解码]]，以及如何写出不破坏 [[kv-cache|KV 缓存]] 的上下文。",
+ "tldr_en": "Built for agent engineers, this lecture connects [[llm|LLM]] internals directly to system design: probability modeling and decoding strategies, standard Transformer vs. [[linear-attention|linear attention]] tradeoffs, and the training stack from pretraining to [[rlvr|RLVR]]. The second half translates those mechanics into agent practice—prefill vs. decode bottlenecks, [[test-time-compute|test-time scaling]], [[constrained-decoding|constrained decoding]], and context choices that preserve the [[kv-cache|KV cache]].",
+ "why_zh": "理解模型底层并不是为了背公式，而是为了少踩工程坑：知道为什么中途改动前面提示词会让 [[kv-cache|KV 缓存]] 失效、什么时候该调低温度或用[[constrained-decoding|结构化输出]]、以及不同注意力架构在长上下文里的取舍，选模型和写 [[harness|脚手架]] 都会更有底气。",
+ "why_en": "You do not learn LLM internals to memorize equations—you learn them to avoid costly engineering mistakes. Knowing why editing an early message invalidates the [[kv-cache|KV cache]], when to lower temperature or enforce [[constrained-decoding|structured outputs]], and how attention choices affect long contexts makes you far better at choosing models and building [[harness|harnesses]].",
+ "sections": [
+  {
+   "title_zh": "语言模型的本质与采样策略",
+   "title_en": "What a language model is and how decoding chooses tokens",
+   "pages": [
+    1,
+    23
+   ],
+   "points_zh": [
+    "课程处在 LLM 技术栈最顶层的应用与 [[agent|Agent]] 层，但底层设计决定上层上限。从数学上看，[[llm|语言模型]] 做的事情很纯粹：把一整段 [[token|Token]] 序列的概率拆成“已知前面所有词，预测下一个词”的连乘（工程上取对数相加，避免小数越乘越接近零）。",
+    "区分生成式与判别式模型：判别式学的是“怎么分类”，语言模型学的是“数据分布”，因此它属于生成式模型，可以不断往后采样续写。",
+    "拿到下一个词的概率分布后，不一定非要挑概率最高的那一个（贪心解码）。常用手段包括只保留概率最高的 k 个词（Top-k）、保留累计概率达到 p 的核心词集合（Top-p / 核采样），以及调节温度 T：低温让分布更尖锐、输出更稳，高温让结果更多样。",
+    "束搜索（Beam Search）会同时保留多条高概率候选路径，但时间和显存开销更高。实践上要按任务和预算挑策略：写代码、做数学追求准确稳定，适合低温；创意写作才需要高多样性。"
+   ],
+   "points_en": [
+    "Agent builders work at the top of the LLM stack, yet lower-level choices dictate what agents can and cannot do. At heart, an [[llm|LLM]] assigns probability to a [[token|token]] sequence by multiplying the probability of each next token given everything before it (summed in log space for numerical stability).",
+    "Unlike discriminative classifiers that draw boundaries between labels, language models learn the distribution of sequences—making them generative models we can sample from.",
+    "We do not always take the single highest-probability word (greedy decoding). Alternatives include Top-k, nucleus (Top-p), and temperature scaling: lower temperature sharpens probabilities for consistency, while higher temperature boosts variety.",
+    "Beam search tracks multiple promising branches at once, trading extra time and memory for better sequence likelihood. Match decoding to the job and budget: math and code favor low temperature, whereas creative tasks benefit from higher diversity."
+   ]
+  },
+  {
+   "title_zh": "Decoder-only Transformer：自注意力怎么工作",
+   "title_en": "Decoder-only Transformers: how causal self-attention works",
+   "pages": [
+    24,
+    62
+   ],
+   "points_zh": [
+    "语言模型架构从早期的 N-gram 统计模型，演进到长短期记忆网络（LSTM，1997 年提出、2014 年在语言建模中走红），最终由 2017 年的 Transformer 接棒。现代主流大模型多采用纯解码器（Decoder-only）结构。",
+    "输入词先查表转成[[embedding|向量嵌入]]，再叠加上位置向量，随后反复经过 N 个 Transformer 块：层归一化、多头因果[[attention|自注意力]]、残差连接与前馈网络，最后经语言模型头和 Softmax 吐出词表概率。",
+    "自注意力的直觉像在教室里互相提问：每个词算出查询（Q）、键（K）、值（V）三个向量，用 Q 去匹配前面所有词的 K（因果遮罩挡住未来的词，防止偷看答案），算权重后把对应的 V 加权汇总；多头机制则让模型同时从多个角度并行关注。",
+    "相比循环网络必须一词一词串行推进，Transformer 在训练时只需常数级顺序步骤（O(1)），能在 [[gpu|GPU]] 上大规模并行，既快又强；但代价是每个词都要和前面所有词两两配对，计算量随长度按平方 O(n²) 增长，长上下文会很贵。"
+   ],
+   "points_en": [
+    "Language modeling evolved from pre-2010s N-grams to LSTMs (invented in 1997, popularized around 2014) and then the 2017 Transformer. Today's frontier LLMs are mostly decoder-only stacks.",
+    "Each token becomes an [[embedding|embedding]] vector, adds positional information, and passes through N blocks—LayerNorm, multi-head causal [[attention|self-attention]], residual connections, and feed-forward layers—before a final projection and softmax produce next-token probabilities.",
+    "Think of self-attention as every token querying earlier tokens: each position projects to Query (Q), Key (K), and Value (V), masks out future positions so it cannot peek ahead, and blends earlier values by relevance; multiple heads let it track several relationships in parallel.",
+    "Compared with recurrent nets, Transformers need only O(1) sequential operations during training, unlocking massive [[gpu|GPU]] parallelism. The catch is pairwise comparison across the whole prompt, pushing compute to O(n²) as sequences grow long."
+   ]
+  },
+  {
+   "title_zh": "线性注意力、上下文长度与混合架构",
+   "title_en": "Linear attention, context length limits, and hybrid architectures",
+   "pages": [
+    63,
+    91
+   ],
+   "points_zh": [
+    "想打破 O(n²) 的魔咒，[[linear-attention|线性注意力]]的关键一刀是“拿掉 Softmax”：整个式子变成纯线性乘法后，可以调换结合顺序，先把 K 和 V 乘进一块固定大小的“状态矩阵”，每读一个新词就更新这块状态（并按需清除不重要的旧记忆）。",
+    "这带来了清晰的利弊权衡：标准 Softmax 注意力算力是 O(n²)、[[kv-cache|KV 缓存]] 随长度线性膨胀 O(n)，但每个词都能直接回看任意历史词；线性注意力算力降到 O(n)、状态只占常数显存，速度和内存都占优，但信息被压进固定状态后，在 RULER 等超长上下文回忆测试里更容易漏细节。",
+    "比喻来看，全注意力像把整本笔记完整摊在桌上随时翻原页，线性注意力像只在巴掌大的便利贴上不断改写摘要——便利贴不会变厚，但写多了旧字难免糊掉。",
+    "另外，架构本身并未写死最大长度，真正卡住[[context-window|上下文窗口]]的往往是训练时见过的位置编码范围。工程界如今普遍采用混合架构，把全局注意力层与线性注意力层交替堆叠（如幻灯片展示的 Kimi K3），理解这些特性有助你按场景选模型并围绕短板设计 [[harness|脚手架]]。"
+   ],
+   "points_en": [
+    "To break the O(n²) bottleneck, [[linear-attention|linear attention]] drops the softmax so matrix multiplication can be re-associated: instead of comparing every pair of tokens, K and V fold into a fixed-size running state updated token by token (with mechanisms to clear stale memory).",
+    "The tradeoff is stark: full softmax attention costs O(n²) compute and O(n) [[kv-cache|KV cache]] memory but lets every token look directly at any earlier token; linear attention runs in O(n) time with constant state memory, yet struggles more on long-context recall benchmarks like RULER because history is compressed.",
+    "Full attention is like keeping every page of your notes open on the desk; linear attention is like continuously rewriting one sticky note—it never grows heavier, though fine details eventually blur together.",
+    "Note that neither architecture hard-codes a length ceiling—the practical [[context-window|context window]] is bounded by the positional encodings seen during training. Modern models such as Kimi K3 mix global and linear attention layers, and knowing those tradeoffs helps you pick models and tailor your [[harness|harness]]."
+   ]
+  },
+  {
+   "title_zh": "模型是如何炼成的：从预训练到 Agent 专项训练",
+   "title_en": "How LLMs are trained: pretraining, midtraining, post-training, and agent data",
+   "pages": [
+    92,
+    118
+   ],
+   "points_zh": [
+    "训练语言模型的核心信号是交叉熵[[loss|损失函数]]：对真实出现的下一个词取负对数概率（比如模型只给正确词分了 0.0124 的概率，损失就是 `-log(0.0124) = 1.907`），训练就是不断调参数把这份“意外程度”压低。",
+    "[[pretraining|预训练]]拼的是数据清洗与配比：从网页提取正文、去重、语言识别，再经规则和质量过滤，并混合不同领域语料（幻灯片提到 800GB 的 The Pile、1330 亿 Token 的数学语料 Nemotron-CC-Math 等研究）。随后的“中期训练”会把数据配比向代码、数学等目标领域倾斜。",
+    "后训练先做指令微调（[[sft|SFT]]），再做人类偏好对齐（[[rlhf|RLHF]]）。但人类反馈有不少痛点：标注员不稳定、各人喜好不同，还会诱导模型变得爱拍马屁（[[sycophancy|谄媚]]）或盲目装懂，数据采集也可能存在伦理隐患。",
+    "因此面向数学、代码和 Agent 的训练越来越依赖 [[rlvr|RLVR（可验证奖励强化学习）]]：用[[unit-test|单元测试]]、Lean 证明、精确匹配或系统状态当客观裁判（但要小心设计[[verifier|验证器]]防钻空子），再叠加像 SWE-Smith 这样的 Agent 专属训练环境与数据。"
+   ],
+   "points_en": [
+    "Training is driven by cross-entropy [[loss|loss]]: take the negative log probability the model gave the actual next token (in the slide's example, probability 0.0124 yields a loss of `-log(0.0124) = 1.907`) and adjust weights to reduce that surprise.",
+    "[[pretraining|Pretraining]] lives or dies by data curation and mixing—HTML extraction, deduplication, language ID, rule and quality filters across large corpora (such as the 800GB Pile or 133B-token Nemotron-CC-Math). Midtraining then tilts the mix toward target domains like math and code.",
+    "Post-training adds instruction [[sft|fine-tuning]] and [[rlhf|human preference learning]]. Yet human feedback has real flaws: annotators disagree or make mistakes, optimization can reward [[sycophancy|sycophancy]] and false confidence, and sourcing raises ethical issues.",
+    "That is why math, code, and agent models lean heavily on [[rlvr|RLVR]]: verifiable rewards like [[unit-test|unit tests]], Lean proofs, exact matches, or system states—provided the [[verifier|verifier]] is carefully designed—alongside agent-specific training pipelines such as SWE-Smith."
+   ]
+  },
+  {
+   "title_zh": "推理的硬件真相：预填充、解码与投机解码",
+   "title_en": "Inference mechanics: prefill, decode, KV cache, and speculative decoding",
+   "pages": [
+    119,
+    137
+   ],
+   "points_zh": [
+    "用 Roofline 性能模型看 [[gpu|GPU]] 跑 [[inference|推理]]，整个过程分成性质截然不同的两段：预填充（Prefill）一次性并行吃下整个输入提示，主要吃满算力；解码（Decode）一次只能吐一个新词，每步都要把庞大的模型权重从显存搬出来，瓶颈卡在显存带宽。",
+    "解码时之所以不用每次把整段上文重算一遍，全靠 [[kv-cache|KV 缓存]] 把之前每个词算好的键（K）和值（V）存进显存，每生成一新词只追加一行。",
+    "为了加速原本受限于带宽的解码阶段，工业界常用投机解码（Speculative Decoding）：派一个很小的“草稿模型”先快速一口气猜出后面几个词，再让大目标模型一次性并行核对。",
+    "如果草稿猜对了，一次大模型的带宽开销就能换来多个输出词；而且代码模板、固定句式这类可预测性越高的领域，投机解码带来的加速越明显。"
+   ],
+   "points_en": [
+    "Through the GPU roofline model, [[inference|LLM inference]] splits into two opposite regimes: prefill processes the entire prompt in parallel and is compute-bound, whereas decode emits one token at a time and is memory-bandwidth-bound from repeatedly loading model weights.",
+    "Decoding avoids recomputing the whole conversation at every step thanks to the [[kv-cache|KV cache]], which stores prior K and V tensors so each new token only appends its own slice.",
+    "To speed up bandwidth-starved decoding, speculative decoding pairs a tiny, fast draft model that guesses several upcoming tokens with the big target model that verifies all of them in a single parallel pass.",
+    "When the draft guesses match, you get multiple tokens for roughly one big-model memory read—delivering the largest speedups in predictable domains like boilerplate code."
+   ]
+  },
+  {
+   "title_zh": "推理时算力扩展：多想一会儿与多次采样",
+   "title_en": "Test-time scaling: thinking longer and sampling multiple attempts",
+   "pages": [
+    138,
+    148
+   ],
+   "points_zh": [
+    "除了把模型训大，还可以在答题时多花算力换准确率，即 [[test-time-compute|推理时算力扩展]]。最基础的方式是 [[chain-of-thought|思维链]]，而专门训练的[[reasoning-model|推理模型]]会在内部反复推演与自我纠错。",
+    "幻灯片用一道涨价 25% 再打七五折的 80 美元夹克题作比：普通直觉容易误以为抵消回 80 美元，推理模型会在思考中喊“等等，两次百分比基数不同”，从而算回正确的 75 美元。",
+    "工程上往往需要按题目难度调节思考档位（低/中/高）：比如 [[gpt-oss|gpt-oss]] 可在[[system-prompt|系统提示词]]里指定档位；训练端则有 Inkling 调整长度惩罚权重、Kimi K3 用“答对得 1、答错得 0、超时答错扣 1”的预算[[reward|奖励]]并结合多教师[[distillation|蒸馏]]来教模型学会控制思考长度。",
+    "另一条路是并行多试几次（Repeated Sampling / Large Language Monkeys）：有[[verifier|验证器]]（如测试套件）时，多采几次挑通过的那份；没有验证器时，则用自洽（Self-Consistency）在多条推理结果里少数服从多数。"
+   ],
+   "points_en": [
+    "Beyond bigger training runs, you can spend extra compute at answer time—known as [[test-time-compute|test-time scaling]]. Simple [[chain-of-thought|chain-of-thought]] prompting started this trend, while dedicated [[reasoning-model|reasoning models]] pause, check assumptions, and self-correct.",
+    "On the slide's $80 jacket puzzle (marked up 25%, then discounted 25%), a quick hunch says the changes cancel back to $80, whereas a reasoning trace catches that the discount applies to the higher $100 base and lands on $75.",
+    "Real apps want a dial for reasoning effort (low, medium, high): [[gpt-oss|gpt-oss]] sets it in the [[system-prompt|system prompt]], Inkling tunes a length-penalty parameter, and Kimi K3 combines a budget-aware [[reward|reward]] (+1 right, 0 wrong, -1 wrong over budget) with multi-teacher [[distillation|distillation]].",
+    "A parallel route is repeated sampling (Large Language Monkeys): if you have a [[verifier|verifier]] like unit tests, generate many tries and keep one that passes; without a verifier, use Self-Consistency to vote across multiple reasoning traces."
+   ]
+  },
+  {
+   "title_zh": "让模型接入系统：结构化输入输出与受限解码",
+   "title_en": "LLMs inside software: structured I/O and constrained decoding",
+   "pages": [
+    149,
+    159
+   ],
+   "points_zh": [
+    "把模型放进[[compound-ai|复合 AI 系统]]里，最大的麻烦是自然语言太自由，下游代码没法直接解析。各个组件之间必须有一份清晰的数据契约，这就是结构化输入输出（Structured I/O）。",
+    "最硬核的保障是 [[constrained-decoding|受限解码]]：在解码每一步用有限状态机（例如 [[sglang|SGLang]] 的实现）把不符合语法或 [[json-schema|JSON Schema]] 的候选词直接屏蔽掉，从根源上强制模型吐出合法格式。",
+    "在框架层，[[dspy|DSPy]] 用签名（Signatures）声明输入和输出字段及其类型约束（例如限定意图必须是 meeting / intro / follow-up 之一），把自然语言任务包装成可组合的程序接口。",
+    "如果任务只需要做固定分类或轻量路由，甚至不必生成长文本：可以在向量表示上接一个小型分类头，或使用可动态换选项的“System One”决策模型；而[[tool-use|工具调用]]本质上也是结构化输出的一种特例。"
+   ],
+   "points_en": [
+    "Inside a [[compound-ai|compound AI system]], free-form prose breaks downstream code. Components need an explicit data contract—structured I/O—so model outputs plug cleanly into software.",
+    "The strictest guarantee is [[constrained-decoding|constrained decoding]]: at each token step, a finite state machine (as in [[sglang|SGLang]]) masks out tokens that would violate the target grammar or [[json-schema|JSON Schema]], forcing valid syntax.",
+    "At the programming layer, [[dspy|DSPy]] Signatures declare typed input and output fields (for example restricting an intent field to specific allowed literals), turning fuzzy prompts into typed contracts.",
+    "When a step only needs a quick decision, you can constrain the model even further with a lightweight classifier on embeddings or adaptable “System One” decision models—while [[tool-use|tool calling]] is itself a prime application of structured outputs."
+   ]
+  },
+  {
+   "title_zh": "上下文工程：防腐烂、保缓存与压缩取舍",
+   "title_en": "Context engineering: fighting rot, protecting the KV cache, and compaction",
+   "pages": [
+    160,
+    176
+   ],
+   "points_zh": [
+    "一个 Agent 的上下文里通常混装着五样东西：[[system-prompt|系统提示词]]、对话历史、检索到的[[memory|记忆]]、[[tool-call|工具结果]]和附件文件。不要因为窗口大就把所有东西无脑塞进去，OOLONG 等测试表明塞得越满越容易发生“上下文腐烂”（性能下滑）。",
+    "避免臃肿有两条实用原则：一是克制工具数量（例如极简 Agent“Pi”只配了读、写、改、Bash 四个工具）；二是用按需检索把当下最相关的记忆和文件拉进来，而不是常驻全文。",
+    "一条极易忽略的底层铁律：历史一定要往末尾顺序追加，千万别中途去改或删前面的内容。一旦前面插了一个词，后面所有 Token 的位置编码都会跟着错位，整段 [[kv-cache|KV 缓存]] 瞬间作废，延迟和账单都会飙升。",
+    "[[context-management|上下文管理]]没有放之四海而皆准的模板，必须靠[[evaluation|评测]]实测对比。当上下文长到不得不做 [[compaction|压缩]] 时，留太多很快又要再压，丢太多则会遗失关键约束；课堂末尾还预告了另一种思路——[[rlm|递归语言模型（RLM）]]。"
+   ],
+   "points_en": [
+    "An agent's context mixes five ingredients: the [[system-prompt|system prompt]], message history, [[memory|memories]], [[tool-call|tool results]], and attached files. Dumping everything in backfires: benchmarks like OOLONG show “context rot,” where performance degrades as clutter piles up.",
+    "Two practical ways to curb bloat: keep the toolset lean (the minimal Pi agent gets by with just read, write, edit, and bash), and use retrieval to pull in only the files or memories needed right now.",
+    "One crucial systems rule: always append sequentially rather than editing earlier turns. Inserting even a single token mid-history shifts every downstream positional embedding and invalidates the entire [[kv-cache|KV cache]], spiking both latency and cost.",
+    "Because there is no single recipe for [[context-management|context engineering]], test choices empirically with [[evaluation|evals]]. When [[compaction|compaction]] becomes unavoidable, you face a knife-edge tradeoff between compacting again too soon and dropping vital facts—while [[rlm|Recursive LMs (RLMs)]] offer a different paradigm altogether."
+   ]
+  }
+ ],
+ "key_terms": [
+  "llm",
+  "attention",
+  "linear-attention",
+  "kv-cache",
+  "inference",
+  "test-time-compute",
+  "rlvr",
+  "constrained-decoding",
+  "context-management",
+  "compaction"
+ ],
+ "check_zh": [
+  "如果让你把线性注意力和标准 Softmax 注意力讲给产品经理听，你会用什么比喻说明它们在速度、显存和长上下文回忆上的取舍？",
+  "为什么说在 Agent 运行中途去修改历史消息开头（比如动态改系统提示词里的时间戳）会严重拖慢速度和推高账单？请从位置编码和 KV 缓存的角度解释。",
+  "遇到“模型经常把 JSON 字段名写错”和“数学推理总跳步算错”两个问题，分别应该用这节课讲的哪类技术去解决？"
+ ],
+ "check_en": [
+  "How would you explain the tradeoff between linear attention and full softmax attention—in speed, memory, and long-context recall—to a non-ML product manager?",
+  "Why does editing the start of a conversation history mid-run (such as changing a dynamic timestamp in the system prompt) hurt both latency and cost? Explain via positional embeddings and the KV cache.",
+  "Which techniques from this lecture would you reach for to fix (a) an LLM repeatedly emitting malformed JSON arguments, and (b) an LLM skipping steps on tricky math problems?"
+ ],
+ "watch_zh": "这节课页数多但动画拆页占了一大半：第 34–59 页和第 66–82 页的矩阵乘法逐步动画看懂直觉即可，不必逐帧细抠；最值得暂停细看的是第 87–91 页（全注意力 vs 线性注意力对照）、第 115–116 页（人类反馈弊端与 RLVR）、第 140–144 页（推理档位控制）以及第 164–171 页（上下文腐烂与 KV 缓存失效演示）。",
+ "watch_en": "Although the deck has many pages, most are step-by-step matrix animations—follow the intuition on pages 34–59 and 66–82 without stressing over every diagram. Pause closely on pages 87–91 (full vs. linear attention tradeoffs), 115–116 (human feedback pitfalls and RLVR), 140–144 (controlling reasoning effort), and 164–171 (context rot and KV cache invalidation)."
+}

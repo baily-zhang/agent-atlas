@@ -30,9 +30,11 @@ TERMS = [
     ("agentic", "Agentic", "Agentic（能自主行动的）", ["agentic"], "core", "concept", 3, ["agent", "autonomy"]),
     ("workflow", "Workflow vs. agent", "工作流 vs. 智能体", ["workflow", "workflows"], "core", "concept", 4, ["agent", "orchestration", "langgraph"]),
     ("newell-simon", "Newell & Simon problem solving", "纽厄尔与西蒙的问题求解", ["Newell", "Herbert Simon", "human problem solving"], "core", "concept", 2, ["planning", "search"]),
+    ("compound-ai", "Compound AI system", "复合 AI 系统", ["compound AI", "compound system", "compound systems"], "core", "concept", 5, ["agent", "workflow", "orchestration", "dspy"]),
 
     # ---------- llm ----------
     ("llm", "Large language model", "大语言模型", ["=LLM", "=LLMs", "large language model", "large language models", "=LM", "=LMs", "language model", "language models"], "llm", "concept", 5, ["token", "prompt", "inference"]),
+    ("constrained-decoding", "Constrained decoding / structured I/O", "受限解码 / 结构化输出", ["constrained decoding", "structured I/O", "XGrammar", "grammar-constrained", "structured output"], "llm", "method", 4, ["json-schema", "tool-call", "inference"]),
     ("token", "Token", "Token（词元）", ["token", "tokens", "tokenization", "tokenizer"], "llm", "concept", 5, ["context-window", "cost", "llm"]),
     ("context-window", "Context window", "上下文窗口", ["context window", "context length", "long context", "long-context"], "llm", "concept", 5, ["token", "context-management", "kv-cache"]),
     ("prompt", "Prompt", "提示词", ["prompt", "prompts", "prompting"], "llm", "concept", 4, ["system-prompt", "chat-template"]),
@@ -73,9 +75,14 @@ TERMS = [
     ("rag", "Retrieval-augmented generation (RAG)", "检索增强生成（RAG）", ["=RAG", "retrieval-augmented", "retrieval augmented", "retrieval"], "cap", "method", 4, ["retriever", "embedding", "grounding"]),
     ("retriever", "Retriever", "检索器", ["retriever", "retrievers", "dense retrieval", "=BM25"], "cap", "concept", 3, ["rag", "embedding", "reranking"]),
     ("embedding", "Embedding", "向量嵌入", ["embedding", "embeddings", "vector database", "vector store"], "cap", "concept", 3, ["retriever", "rag"]),
+    ("chunking", "Chunking & indexing", "分块与索引", ["chunking", "chunk", "chunks", "contextual retrieval", "=RAPTOR", "=HNSW"], "cap", "method", 4, ["rag", "retriever", "embedding"]),
+    ("hybrid-search", "Hybrid search & ColBERT", "混合检索与 ColBERT", ["hybrid search", "ColBERT", "late interaction", "=DPR", "=RRF", "reciprocal rank fusion"], "cap", "method", 4, ["rag", "retriever", "reranking"]),
+    ("agentic-rag", "Agentic RAG", "自主式 RAG", ["agentic RAG", "Self-RAG", "Search-R1", "agentic retrieval"], "cap", "method", 4, ["rag", "agent-loop", "deep-research"]),
+    ("context-isolation", "Context isolation", "上下文隔离", ["context isolation", "isolated context", "isolate context"], "cap", "method", 4, ["context-management", "sub-agent", "compaction"]),
 
     # ---------- cap: memory & skills ----------
     ("memory", "Agent memory", "Agent 记忆", ["memory", "memories", "long-term memory", "episodic memory"], "cap", "concept", 5, ["skills", "context-management", "agents-md"]),
+    ("memgpt", "Tiered memory (MemGPT)", "分层记忆（MemGPT）", ["MemGPT", "Letta", "tiered memory", "semantic memory", "procedural memory", "working memory"], "cap", "system", 3, ["memory", "context-management"]),
     ("skills", "Skills", "技能（Skills）", ["skill", "skills", "SKILL.md", "skill catalog", "skill library"], "cap", "concept", 5, ["memory", "progressive-disclosure", "agents-md"]),
     ("progressive-disclosure", "Progressive disclosure", "渐进式披露", ["progressive disclosure"], "cap", "concept", 3, ["skills", "context-management"]),
     ("agents-md", "AGENTS.md / repo instructions", "AGENTS.md / 仓库说明", ["AGENTS.md", "CLAUDE.md", "repo instructions", "microagent", "microagents"], "cap", "concept", 4, ["memory", "system-prompt", "skills"]),
@@ -90,6 +97,7 @@ TERMS = [
     ("sub-agent", "Sub-agent / orchestrator–worker", "子 Agent / 主控-执行者", ["sub-agent", "subagent", "sub-agents", "subagents", "orchestrator", "worker agent", "delegation", "delegate"], "cap", "concept", 4, ["multi-agent", "context-management"]),
     ("world-model", "World model", "世界模型", ["world model", "world models", "WebDreamer"], "cap", "concept", 3, ["planning", "tree-search"]),
     ("todo-list", "To-do list / plan file", "待办清单 / 计划文件", ["todo", "to-do", "TODO list", "plan file"], "cap", "method", 3, ["planning", "long-horizon"]),
+    ("rewoo", "ReWOO / plan-then-execute", "ReWOO（先规划后执行）", ["=ReWOO", "plan-and-execute", "plan and execute"], "cap", "method", 3, ["react", "planning", "tool-use"]),
 
     # ---------- dom ----------
     ("coding-agent", "Coding agent", "编程 Agent", ["coding agent", "coding agents", "software agent", "software engineering agent", "agentic coding"], "dom", "concept", 5, ["swe-bench", "code-as-action", "openhands", "claude-code"]),
@@ -111,6 +119,7 @@ TERMS = [
     ("grounding", "Grounding", "有据可依（Grounding）", ["grounding", "grounded"], "dom", "concept", 3, ["citation", "rag", "hallucination"]),
     ("web-search", "Web search & browsing tools", "网页搜索与浏览工具", ["web search", "search tool", "browse", "browsing", "search engine"], "dom", "concept", 4, ["deep-research", "tool-use"]),
     ("future-of-work", "Agents and the future of work", "Agent 与未来工作", ["future of work", "human work", "occupations", "labor"], "dom", "concept", 3, ["human-agent", "autonomy"]),
+    ("proactive-agent", "Proactive agent", "主动式 Agent", ["proactive", "proactive agent", "proactive agents", "mixed initiative", "mixed-initiative"], "dom", "concept", 4, ["user-model-gum", "human-agent", "autonomy"]),
 
     # ---------- eval ----------
     ("benchmark", "Benchmark", "基准测试", ["benchmark", "benchmarks"], "eval", "concept", 5, ["evaluation", "swe-bench", "contamination"]),
@@ -130,6 +139,8 @@ TERMS = [
     ("error-analysis", "Error analysis", "错误分析", ["error analysis", "failure analysis", "failure modes", "failure mode"], "eval", "method", 4, ["evaluation", "trajectory"]),
     ("cost", "Cost / efficiency", "成本与效率", ["cost", "costs", "latency", "efficiency", "token budget"], "eval", "concept", 4, ["token", "kv-cache", "evaluation"]),
     ("static-vs-e2e", "Static vs. end-to-end evaluation", "静态评测 vs. 端到端评测", ["end-to-end evaluation", "end-to-end evaluations", "static evaluation", "static evaluations", "end-to-end"], "eval", "concept", 3, ["evaluation", "computer-use"]),
+    ("terminal-bench", "Terminal-Bench", "Terminal-Bench（终端任务基准）", ["Terminal-Bench", "Terminal Bench", "Harbor"], "eval", "benchmark", 4, ["benchmark", "swe-bench", "cli"]),
+    ("eval-bias", "Judge bias & pairwise eval", "评委偏见与成对评测", ["pairwise", "pointwise", "position bias", "verbosity bias", "self-preference", "length bias", "grader", "graders"], "eval", "concept", 4, ["llm-judge", "evaluation", "rubric"]),
 
     # ---------- train ----------
     ("sft", "Supervised fine-tuning (SFT)", "监督微调（SFT）", ["=SFT", "supervised fine-tuning", "fine-tuning", "fine-tune", "fine-tuned", "finetuning"], "train", "method", 5, ["trajectory", "synthetic-data", "distillation", "rl"]),
@@ -162,6 +173,10 @@ TERMS = [
     ("gpu", "GPU / compute", "GPU / 算力", ["=GPU", "=GPUs", "=H100", "H100s", "compute budget"], "train", "concept", 3, ["rl-systems", "cost"]),
     ("env-gym", "Training environments (gyms)", "训练环境（Gym）", ["gym", "=CUA-Gym", "SWE-Gym", "environment synthesis", "OpenThoughts-Agent"], "train", "concept", 3, ["environment", "rl", "synthetic-data"]),
     ("test-time-compute", "Test-time compute / scaling", "推理时算力（多想一会儿）", ["test-time compute", "test-time scaling", "inference-time", "thinking budget"], "train", "concept", 4, ["reasoning-model", "best-of-n", "tree-search"]),
+    ("prompt-optimization", "Prompt & context optimization", "提示与上下文优化", ["prompt optimization", "context optimization", "=GEPA", "TextGrad", "=OPRO", "MIPRO", "MIPROv2"], "train", "method", 4, ["dspy", "prompt", "evaluation"]),
+    ("on-policy-distillation", "On-policy distillation & self-optimization", "同策略蒸馏与自动优化", ["on-policy distillation", "Darwin Gödel", "autoresearch"], "train", "method", 3, ["distillation", "rl", "self-improve"]),
+    ("data-flywheel", "Data flywheel", "数据飞轮", ["data flywheel", "flywheel", "demonstration", "demonstrations"], "train", "concept", 4, ["trajectory", "synthetic-data", "data-curation"]),
+    ("data-curation", "Data selection & quality", "数据筛选与质检", ["data selection", "data curation", "data quality", "annotation", "annotator", "inter-annotator"], "train", "method", 4, ["data-flywheel", "sft", "evaluation"]),
 
     # ---------- safe ----------
     ("safety", "Agent safety", "Agent 安全", ["safety", "unsafe", "harm", "harmful"], "safe", "concept", 5, ["prompt-injection", "sandbox", "permission"]),
@@ -177,6 +192,7 @@ TERMS = [
     ("interpretability", "Interpretability / transcript analysis", "可解释性 / 记录分析", ["interpretability", "Transluce", "Docent", "transcript", "transcripts"], "safe", "concept", 3, ["observability", "error-analysis"]),
     ("alignment", "Alignment / scheming / sabotage", "对齐 / 暗中使坏", ["alignment", "misaligned", "scheming", "sabotage", "deception", "deceptive"], "safe", "concept", 3, ["safety", "reward-hacking"]),
     ("trust", "Trust & reliability", "信任与可靠性", ["trust", "trustworthy", "reliability", "reliable", "consistent behavior"], "safe", "concept", 4, ["pass-at-k", "human-agent", "verifier"]),
+    ("privacy", "Privacy & liability", "隐私与责任边界", ["privacy", "=PII", "personally identifiable", "liability", "data privacy"], "safe", "concept", 4, ["safety", "permission", "proactive-agent"]),
 
     # ---------- fw ----------
     ("openhands", "OpenHands", "OpenHands（开源编程 Agent 平台）", ["OpenHands", "OpenDevin", "software-agent-sdk", "Agent SDK"], "fw", "system", 4, ["coding-agent", "harness", "sandbox"]),
@@ -187,6 +203,9 @@ TERMS = [
     ("agent-sdk", "Agent SDKs", "Agent 开发包（SDK）", ["=SDK", "SDKs", "Agents SDK", "agent framework", "agent frameworks", "smolagents", "hermes-agent"], "fw", "system", 3, ["openhands", "langgraph", "harness"]),
     ("modal", "Modal (serverless sandbox/GPU)", "Modal（云端沙箱与 GPU）", ["Modal"], "fw", "system", 2, ["sandbox", "gpu"]),
     ("ci", "CI / headless agents", "持续集成 / 无界面运行的 Agent", ["=CI", "GitHub Actions", "headless", "continuous integration"], "fw", "concept", 3, ["coding-agent", "orchestration"]),
+    ("dspy", "DSPy", "DSPy（声明式 LM 框架）", ["DSPy", "declarative programming"], "fw", "system", 4, ["prompt-optimization", "compound-ai", "agent-sdk"]),
+    ("durable-execution", "Durable execution (Temporal)", "持久化编排（Temporal）", ["Temporal execution", "Temporal workflow", "Temporal.io", "durable execution", "durable orchestration", "durable workflow"], "fw", "concept", 3, ["orchestration", "state-machine", "retry"]),
+    ("handoff", "Handoffs & coordination", "任务交接与协同机制", ["handoff", "handoffs", "task ledger", "message board", "worktree", "swarm"], "fw", "concept", 4, ["multi-agent", "sub-agent", "orchestration"]),
 
     # ---------- inter ----------
     ("human-agent", "Human–agent interaction", "人机交互（人与 Agent）", ["human-agent", "human-AI", "human-AI collaboration", "collaboration", "collaborative"], "inter", "concept", 5, ["human-in-the-loop", "trust", "clarification"]),
@@ -197,6 +216,7 @@ TERMS = [
     ("game-theory", "Cooperation / negotiation / games", "合作 / 谈判 / 博弈", ["negotiation", "cooperation", "cooperative", "game theory", "social agents"], "inter", "concept", 2, ["multi-agent", "theory-of-mind"]),
     ("sycophancy", "Sycophancy", "谄媚（一味附和）", ["sycophancy", "sycophantic"], "inter", "concept", 3, ["human-agent", "alignment"]),
     ("ux-agent", "Agent UX / interfaces", "Agent 产品体验 / 界面", ["user experience", "=UX", "agent UI", "agent interface"], "inter", "concept", 4, ["human-agent", "human-in-the-loop"]),
+    ("user-model-gum", "General User Model (GUM)", "通用用户模型（GUM）", ["General User Model", "=GUM", "Next Action Prediction", "OpenClaw"], "inter", "method", 3, ["proactive-agent", "theory-of-mind", "memory"]),
 
     # ---------- search ----------
     ("search", "Search (over actions / answers)", "搜索（在动作或答案中挑选）", ["search strategy", "policy search", "search over language", "search-based"], "search", "concept", 4, ["tree-search", "best-of-n", "reranking"]),

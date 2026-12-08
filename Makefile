@@ -1,7 +1,9 @@
-.PHONY: crawl corpus site serve
+.PHONY: crawl crawl-cmu crawl-stanford corpus site serve
 
 # Local crawl. Everything lands in raw/, which is git-ignored and never shipped.
-crawl:
+crawl: crawl-cmu crawl-stanford
+
+crawl-cmu:
 	mkdir -p raw/slides
 	curl -sL https://www.cmu-agents.com/ -o raw/index.html
 	curl -sL "https://www.cmu-agents.com$$(grep -oE '/assets/[^"]+\.js' raw/index.html)" -o raw/app.js
@@ -11,6 +13,13 @@ crawl:
 	  while read u; do curl -sfL "https://www.cmu-agents.com$$u" -o "raw/slides/$$(basename $$u)"; done
 	uv run --quiet --with pymupdf python -I pipeline/pdftext.py raw/slides raw/slides_text.json
 	python3 -I pipeline/arxiv_meta.py
+
+crawl-stanford:
+	mkdir -p raw/stanford/slides
+	curl -sL https://cs329z.stanford.edu/ -o raw/stanford/index.html
+	python3 -I pipeline/extract_stanford.py raw/stanford/index.html raw/stanford/schedule.json
+	python3 -I pipeline/crawl_stanford.py
+	uv run --quiet --with pymupdf python -I pipeline/pdftext.py raw/stanford/slides raw/stanford/slides_text.json
 
 corpus:
 	python3 -I pipeline/build_corpus.py

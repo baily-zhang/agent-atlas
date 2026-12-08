@@ -1,0 +1,151 @@
+{
+  "code": "z10",
+  "tldr_zh": "Terminal-Bench 联合创始人 Alex Shaw 与 Ryan Marten 在这节特邀讲座中提出一个宏大判断：软件工程正在从“人写死规则”的演绎时代，迈入“以评测为真理来源”的归纳时代。他们先拆解了为何命令行（bash）是检验真实 Agent 能力的通用入口，再通过开源框架 Harbor 完整展开了评测驱动开发的工程细节：怎样写出防作弊的任务、环境与验证器，如何用静态加智能体双重质检捉虫，以及为什么基准测试本身也得像软件一样做 CI/CD 和分位版本控制。",
+  "tldr_en": "Terminal-Bench co-creators Alex Shaw and Ryan Marten argue that software creation is shifting from deductive rule-writing to inductive, evaluation-driven development where evals serve as the source of truth. Starting from why the shell (bash) is a universal proving ground for agents, they introduce Harbor and walk through the full engineering lifecycle of agent evals: designing fair instructions, realistic environments, and tamper-proof verifiers, running static plus agentic QA, and treating benchmarks as versioned, CI/CD-maintained software.",
+  "why_zh": "几乎所有团队都会在做 Agent 的第 2 周意识到“没有靠谱评测，根本不知道改完是变好还是变坏”。这节课把顶级开源基准团队踩过的坑（测试抖动、奖励作弊、环境失真、改验证器后要不要重跑）总结成一套可直接照搬的工程清单。",
+  "why_en": "Almost every agent team discovers within weeks that without trustworthy evals you cannot tell progress from regression. This talk distills hard-won operational lessons—flakiness, reward hacking, mocked vs. real environments, and versioning rules for reuse vs. regrade vs. rerun—into a practical blueprint.",
+  "sections": [
+    {
+      "title_zh": "从演绎式编程到归纳式 AI：为什么评测变成新真理来源",
+      "title_en": "From Deductive Software to Inductive AI: Evals as the New Source of Truth",
+      "pages": [
+        1,
+        29
+      ],
+      "points_zh": [
+        "讲座先拉远镜头回顾计算史：1940 年代直接写机器码，1950 年代初写汇编，1950 年代末迈向高级语言（如 1954 年的 FORTRAN 报告甚至预言它会消灭编码和调试）。无论抽象层怎么抬高，传统软件工程本质上都是“演绎式”的：人类写下精确规则（代码），把输入放进去推导出确定输出。",
+        "机器学习把公式彻底翻了个面，开启了“归纳式”技术创造：人类不再手写规则，而是提供输入与期望输出，由训练过程反推出规则（模型）。这条脉络一路演进为：软件 → 机器学习 → [[llm|大语言模型]] → [[agent|智能体]]，正逼近香农早年畅想的“能思考、学习、交流并操纵环境的机器”。",
+        "两位讲者提出一个关键观察：所有数字技术开发都在走向归纳化——模型从数据学出来、Agent 靠[[evaluation|评测]]磨出来、软件越来越多由 Agent 生成。",
+        "结果就是“真理来源”的转移：过去代码和规格书（Specification）是唯一真相，软件工程师负责写规格；而在智能体时代，输出与[[evaluation|评测]]成了真相，行业必须重新回答“评测工程师该怎么做”以及“Agent 的训练与测试数据究竟长什么样”。"
+      ],
+      "points_en": [
+        "The talk opens with a quick arc of computing history—from 1940s raw machine instructions to early-1950s assembly to late-1950s high-level languages (when a 1954 FORTRAN report optimistically predicted coding and debugging would nearly vanish). Across all of those layers, traditional software stayed deductive: humans wrote deterministic rules, and computers applied them to inputs.",
+        "Machine learning inverted that equation into inductive creation: humans supply inputs and desired outputs, and training infers the rules inside a model. That trajectory now runs from software to ML to [[llm|LLMs]] to [[agent|agents]], approaching Claude Shannon's early vision of machines that learn, communicate, and manipulate their surroundings.",
+        "As the speakers put it, digital development is turning inductive at every tier: models are learned from data, agents are developed through [[evaluation|evaluation]], and software is increasingly written by agents.",
+        "That flips the source of truth from hand-authored code to observed outputs and evals—shifting the central engineering craft from writing formal specs to building rigorous evals and asking what agent training and test data should look like."
+      ]
+    },
+    {
+      "title_zh": "走进 Terminal-Bench：为什么 Bash 是检验 Agent 的通用界面",
+      "title_en": "Inside Terminal-Bench: Why Bash Is the Universal Agent Interface",
+      "pages": [
+        30,
+        38
+      ],
+      "points_zh": [
+        "[[terminal-bench|Terminal-Bench]] 背后只有一条朴素而锋利的洞察：[[cli|Bash（命令行）]]是“统领一切的万能工具”。比起零散的网页点击或专有接口，一条终端命令就能调动云资源、编译器、脚本与系统服务，最适合衡量真实世界里的工程 Agent 能力。",
+        "这套开源[[benchmark|基准测试]]增长极为迅猛：幻灯片给出的社区规模已覆盖 64 份模型卡、171 位贡献者、超过 1,000 名 GitHub 参与者和 5,000 名 Discord 成员，累计运行超过 700 万次评测；时间线上，它的首次提交在 2025 年 1 月，紧接着 2025 年 2 月 [[claude-code|Claude Code]] 发布，踩中了终端智能体爆发的起点。",
+        "一道典型的 Terminal-Bench 任务由三块文件构成，就像一道全自动上机考题：一是 `instruction.md` 写明需求（幻灯片例子是把 `/app/schematic.png` 里的二维工程图转成三维 STEP 模型文件）；二是 `environment/Dockerfile` 准备好容器与初始素材；三是 `test/test_outputs.py` 用一组[[unit-test|程序化断言]]检查产出文件是否合法、封闭水密、体积表面积与拓扑曲率是否全部达标。"
+      ],
+      "points_en": [
+        "[[terminal-bench|Terminal-Bench]] starts from one sharp insight: [[cli|bash]] is the single universal tool that unifies cloud CLIs, compilers, file edits, and system administration, making the terminal an ideal proving ground for real-world agents.",
+        "The community numbers cited on the slides reflect rapid adoption: 64 model cards, 171 contributors, 1k+ GitHub participants, 5k+ Discord members, and 7M+ benchmark runs—starting with its first commit in January 2025, one month before [[claude-code|Claude Code]] launched in February 2025.",
+        "Each task packages three concrete artifacts: an `instruction.md` prompt (in the slide example, generating a 3D STEP file from a 2D schematic image), an `environment/Dockerfile` setting up the container and input files, and a `test/test_outputs.py` suite of programmatic [[unit-test|assertions]] checking validity, watertightness, volume, surface area, topology, and curvature."
+      ]
+    },
+    {
+      "title_zh": "从单个基准到 Harbor 框架：评测驱动开发的核心词汇表",
+      "title_en": "From One Benchmark to Harbor: Core Vocabulary for Eval-Driven Development",
+      "pages": [
+        39,
+        43
+      ],
+      "points_zh": [
+        "团队把做 Terminal-Bench 攒下的经验进一步抽象成开源工具 Harbor：以前是“我们做一个基准给大家测”，现在是“提供一套评测工具，让每个团队都能造出成千上万个贴合自己业务的专属基准”，支撑随机、经验驱动的智能体开发范式。",
+        "为了避免团队内部鸡同鸭讲，幻灯片明确划定了七个核心术语：任务（Task，带输入和成功标准的单题）、试次（Trial，对单题的一次尝试）、[[benchmark|基准/评测集]]（一组测特定能力的任务）、[[verifier|验证器/评分器]]（给表现打分的逻辑）、[[trajectory|轨迹/记录]]（一次试次的完整过程）。",
+        "还特别区分了两个常被混用的词：评测脚手架（Evaluation Harness）是端到端跑评测的基础设施；而 [[harness|Agent 脚手架]]（Agent Harness）是包在模型外面、让模型能像 Agent 一样调工具和循环行动的系统。",
+        "Harbor 规定了统一、独立、与具体 Agent 解耦且可移植的任务目录结构：用 `instruction.md` 放提示、`task.toml` 放配置、`environment/Dockerfile` 定义[[environment|环境]]、`solution/solve.sh` 放参考解法、`tests/test.sh` 放测试入口。"
+      ],
+      "points_en": [
+        "Distilling lessons from Terminal-Bench led to Harbor: instead of one team authoring a single benchmark, Harbor provides the tooling so any team can build custom benchmarks for stochastic, empirical, eval-driven agent development.",
+        "The slides pin down a crisp shared vocabulary: a task (one problem with inputs and success criteria), a trial (a single attempt at a task), a [[benchmark|benchmark or eval suite]] (a set of tasks measuring capabilities), a [[verifier|verifier/grader]] (scoring logic), and a [[trajectory|trajectory/trace/transcript]] (the complete record of a trial).",
+        "They also separate two harnesses that people often conflate: the evaluation harness is the infrastructure that runs evals end to end, whereas the [[harness|agent harness]] is the runtime that turns a base model into an acting agent.",
+        "Every Harbor task follows a clean, portable, agent-agnostic folder layout: `instruction.md`, `task.toml`, `environment/Dockerfile` for the [[environment|environment]], `solution/solve.sh` for the reference solution, and `tests/test.sh` for grading."
+      ]
+    },
+    {
+      "title_zh": "好任务的设计铁律：指令、真实环境、验证器与防作弊",
+      "title_en": "Designing Good Tasks: Instructions, Real Environments, Verifiers, and Anti-Cheating",
+      "pages": [
+        44,
+        53
+      ],
+      "points_zh": [
+        "出题最怕“测的不是你想测的”。写任务必须同时对齐指令与[[verifier|验证器]]、堵住[[reward-hacking|奖励作弊]]漏洞，并保持真实、公平且有意思。",
+        "写指令时要按评测目标权衡三种风格：要件交代清清楚楚（避免因信息不足错杀）、表述尽量精炼，以及贴近真实用户的自然表达。",
+        "搭[[environment|环境]]要尽量贴近线上生产分布：尽量用真实的软件和多容器服务，而不是糊弄的假接口（Mock）；同时在“尽量开放贴近现实”和“减少网络抖动”之间做平衡，把易波动的网络依赖提前打进镜像里。",
+        "[[verifier|验证器]]本质上是对环境最终状态的“结果分类器”（看真正产物，而不是死盯过程），要求和指令里的每条需求一一对应，既可以是确定性代码检查，也可以是 [[llm-judge|模型/Agent 评委]]，并用混淆矩阵（TP/FP/TN/FN）衡量它有没有误判漏判。",
+        "防作弊靠物理隔离，不靠道德呼吁：把 Agent 锁在受限[[sandbox|沙箱]]里，验证器与测试脚本放在完全隔离的环境中只检验 Agent 交出来的产物，防止 Agent 偷改测试代码。参考解法 `solve.sh` 则用来调试环境和验证器，写的时候要尽量模拟真实 Agent 的操作步骤，不要靠硬编码敷衍过关。"
+      ],
+      "points_en": [
+        "Strong task authoring starts by aligning the instruction with the [[verifier|verifier]], sealing off [[reward-hacking|reward hacking]], and keeping problems realistic, fair, and genuinely informative.",
+        "Depending on what you want to test, instructions balance three qualities: being fully specified (so fair solutions do not fail on hidden rules), concise, and natural.",
+        "[[environment|Environments]] should mirror production as closely as possible: favor real software and multi-container services over brittle mocks, while baking flaky network dependencies into the image when open-internet access introduces too much noise.",
+        "A [[verifier|verifier]] is an outcome-based classifier over final environment state mapped one-to-one against instruction requirements—implemented with programmatic checks or [[llm-judge|LLM/agent judges]] and audited via confusion-matrix errors (TP, FP, TN, FN).",
+        "Stopping [[reward-hacking|reward hacking]] requires hard [[sandbox|sandbox]] isolation: lock down the agent container and run tests in a separate verifier environment over the produced artifacts so the agent cannot tamper with tests. Meanwhile, the oracle script `solve.sh` debugs the task and should mirror realistic agent steps rather than hardcoding answers."
+      ]
+    },
+    {
+      "title_zh": "评测与 Rollout 基础设施，以及任务上线前的双重质检",
+      "title_en": "Eval/Rollout Infrastructure and Static + Agentic Task QA",
+      "pages": [
+        56,
+        59
+      ],
+      "points_zh": [
+        "评测基础设施必须同时满足四个工程要求：容错可靠、结果可复现、通过大规模并行独立试次跑得够快，以及能在本地容器和云端[[sandbox|沙箱]]（例如 [[modal|Modal]] 类云端环境）之间无缝迁移。",
+        "更妙的是，这套 [[rollout|Rollout]] 基础设施并不是评测专属：同一套容器环境与调度底座，可以横跨测试（评测）、训练（给强化学习或微调当 [[env-gym|训练环境]]）和生产三个阶段复用。",
+        "任务本身极容易在不起眼的角落出 Bug，所以入库前必须过“静态检查 + 智能体检查”两道质检关：静态检查扫常见反模式，接着派四类角色真刀真枪地试跑——参考解（Oracle Agent）验证题能不能做通、前沿模型检验难度是否合理、专门钻空子的“作弊 Agent”试探漏洞，最后再让评委 Agent 逐条审阅它们的[[trajectory|轨迹]]做[[error-analysis|错误分析]]。"
+      ],
+      "points_en": [
+        "Evaluation infrastructure has four non-negotiable engineering goals: fault tolerance, reproducibility, speed through parallel independent trials, and portability across local and cloud [[sandbox|sandboxes]] (such as serverless environments like [[modal|Modal]]).",
+        "Crucially, the same [[rollout|rollout]] infrastructure does not stop at testing—it unifies test, train (serving as an [[env-gym|RL training gym]]), and production execution.",
+        "Because tasks break in subtle ways, QA pairs static anti-pattern checks with agentic stress-testing: run an oracle agent to prove solvability, frontier agents to calibrate behavior, adversarial cheat agents to expose exploits, and an agent judge to audit the resulting [[trajectory|trajectories]] for [[error-analysis|error analysis]]."
+      ]
+    },
+    {
+      "title_zh": "把基准测试当软件维护：持续 CI/CD、三段式版本与完整凭证",
+      "title_en": "Benchmarks as Living Software: Continuous CI/CD, Versioning, and Full Receipts",
+      "pages": [
+        60,
+        62
+      ],
+      "points_zh": [
+        "基准测试不是发完论文就封存的静态文件——任务本身就是软件，是软件就会有 Bug。真实运行会不断暴露偶发抖动、误杀（假阴性）、基础环境兼容噪音，而且每当更强的新模型出现，它还可能发现人类没想到的新行为或新[[reward-hacking|作弊]]路径，因此基准必须引入持续的 [[ci|CI/CD]] 维护闭环。",
+        "一旦修了任务，旧排行榜成绩还能不能用？Harbor 设计了一套极清晰的三段版本号 `(x, y, z)`，直接对应改动类型与处理动作：改了 Agent [[environment|环境]]（如加新题、修欠缺/过严的提示词规格、改数据工具或资源）升第一位 `(x+1, y, z)`，必须彻底重跑（rerun）。",
+        "改了[[verifier|验证器]]（如修过严测试、堵作弊、重调评委、降验证抖动或改[[reward|奖励]]计算）升第二位 `(x, y+1, z)`，只需拿保存好的产物重新打分（regrade）；只改元数据（如更新文档、修参考解抖动、锁定变动依赖、改拼写错字）升第三位 `(x, y, z+1)`，旧结果可直接复用（reuse）。",
+        "要让“重打分”和事后复盘真正可行，最后一条铁律是“每行结果都带完整凭证”：每一次试次都完整落盘[[trajectory|轨迹]]、日志、产出文件与奖励分数，让榜单里的每一个数字都有据可查、具备完全的[[observability|可观测性]]。"
+      ],
+      "points_en": [
+        "Tasks are software, and software has bugs: real-world runs constantly uncover flakiness, false negatives, infrastructure noise, and new [[reward-hacking|reward hacks]] discovered by stronger models—so benchmarks need continuous [[ci|CI/CD]] maintenance rather than one-off releases.",
+        "To track what updates invalidate old scores, Harbor uses a three-part version `(x, y, z)` mapped directly to action rules. Changing the agent [[environment|environment]] (new tasks, fixing under- or overspecified prompts, changing tools/data/resources) bumps `(x+1, y, z)` and requires a full rerun.",
+        "Changing the [[verifier|verifier]] (fixing overly strict checks, patching exploits, retuning a judge, reducing verifier flakiness, adding metrics, or changing the [[reward|reward]]) bumps `(x, y+1, z)` so saved artifacts only need a regrade; metadata fixes (docs, oracle flakiness, pinning dependencies, typos) bump `(x, y, z+1)` and allow safe reuse.",
+        "Making regrading and auditing possible requires keeping full receipts for every leaderboard row: per-trial [[trajectory|trajectories]], logs, artifacts, and rewards, giving the benchmark end-to-end [[observability|observability]]."
+      ]
+    }
+  ],
+  "key_terms": [
+    "terminal-bench",
+    "evaluation",
+    "benchmark",
+    "verifier",
+    "harness",
+    "sandbox",
+    "reward-hacking",
+    "trajectory",
+    "cli",
+    "rollout"
+  ],
+  "check_zh": [
+    "讲者说“软件工程正从演绎转向归纳、评测成了新的真理来源”，这句话具体是什么意思？对工程师日常工作方式有什么改变？",
+    "在设计一道 Agent 评测题时，为什么必须把 Agent 的运行环境和验证器的测试环境彻底隔离？如果不隔离，Agent 可能会怎么“钻空子”？",
+    "Harbor 的三段版本号分别在什么改动下需要“重跑（rerun）”、“重打分（regrade）”或“直接复用（reuse）”？各举一个例子。"
+  ],
+  "check_en": [
+    "What do the speakers mean by saying software engineering is shifting from deductive to inductive creation with evals as the source of truth, and how does that change daily engineering work?",
+    "Why must the agent container and verifier environment be isolated when grading a task, and what could go wrong if tests live inside the agent's workspace?",
+    "Under Harbor's three-part versioning scheme, what kinds of task changes trigger a rerun, a regrade, or a reuse? Give one concrete example of each."
+  ],
+  "watch_zh": "重点暂停在第 38 页（Terminal-Bench 真实任务的三文件解剖）、第 40–43 页（Harbor 核心词汇表与标准任务目录）、第 47–53 页（真实环境、验证器混淆矩阵与防作弊隔离）和第 59–62 页（任务质检流水线与三段版本控制）。第 2–18 页的编程简史铺垫轻松流畅，可正常倍速观看。",
+  "watch_en": "Pause on page 38 (a concrete Terminal-Bench task's three files), pages 40–43 (Harbor's eval vocabulary and portable task directory), pages 47–53 (realistic environments, verifier confusion matrices, and sandbox isolation against reward hacking), and pages 59–62 (task QA pipeline and three-part versioning). Pages 2–18 (the history from machine code to ML) flow smoothly at normal speed."
+}

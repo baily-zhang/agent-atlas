@@ -1,0 +1,171 @@
+{
+  "code": "z18",
+  "tldr_zh": "这节课先给出 [[coding-agent|编程 Agent]] 的研究定义——把 [[react|ReAct]] 循环放进终端环境、以命令行代码为动作空间——再沿着“评测与脚手架协同进化”的主线，串联起从 1950 年代编译器到现代代理式编程的完整脉络。核心结论是：更贴近真实开发的评测（从 HumanEval、InterCode 到 SWE-bench 再到 Terminal-Bench）催生出更强的脚手架与后训练模型，而模型变强后反而让脚手架回归极简。",
+  "tldr_en": "This lecture defines a [[coding-agent|coding agent]] formally—a [[react|ReAct]] loop operating inside a terminal with bash commands as its action space—and traces the journey from 1950s compilers to modern agentic coding along one central thread: the co-evolution of evaluations and agent scaffolds. Harder, more realistic benchmarks (HumanEval, InterCode, SWE-bench, and Terminal-Bench) drive better harnesses and post-trained models, and as models grow stronger, surprisingly simple scaffolds become enough.",
+  "why_zh": "不论你在选型 [[claude-code|Claude Code / Codex]]、[[openhands|OpenHands]] 这类编程工具，还是在设计自己的研发 Agent，理解“模型能力、[[harness|脚手架]]设计与[[benchmark|基准测试]]三者如何互相推动”，能帮你避免把精力花在过时的复杂工作流上，把重点放到真正决定效果的环境接口与验证闭环上。",
+  "why_en": "Whether you are evaluating tools like [[claude-code|Claude Code / Codex]] and [[openhands|OpenHands]] or building your own software agent, seeing how model capability, [[harness|harness]] design, and [[benchmark|benchmarks]] push each other forward keeps you from over-engineering brittle workflows and focuses attention on environment interfaces and verification loops.",
+  "sections": [
+    {
+      "title_zh": "什么是编程智能体：终端环境里的 ReAct 循环",
+      "title_en": "What is a coding agent: ReAct inside a terminal",
+      "pages": [
+        2,
+        11
+      ],
+      "points_zh": [
+        "市面上编程产品百花齐放（如 [[openhands|OpenHands]]、[[claude-code|Claude Code、Codex]]、Cursor、Devin、GitHub Copilot 等），但从研究视角可以给出一个干净的形式化定义：[[coding-agent|编程 Agent]] 就是 [[react|ReAct]] 范式在终端里的具体落脚点。",
+        "在这个设定里，[[environment|环境]]是一台带命令行终端的计算机，[[action|动作空间]]是可执行的 bash 代码或 [[cli|命令行工具]]，[[observation|观察]]则是命令运行后的标准输出与环境状态变化。",
+        "整个过程就像一位蒙住眼睛但双手搭在键盘上的程序员：模型写出命令、执行、读取终端报错或结果、修改文件，然后进入下一轮 [[agent-loop|Agent 循环]]，直到完成修 GitHub Issue 或从零写完整个代码库（如 vibecoding 与 ProgramBench 所测的任务）。"
+      ],
+      "points_en": [
+        "Despite the crowded billboard of coding products ([[openhands|OpenHands]], [[claude-code|Claude Code, Codex]], Cursor, Devin, GitHub Copilot, and more), research gives a crisp formal definition: a [[coding-agent|coding agent]] is an instantiation of the [[react|ReAct]] loop inside a terminal.",
+        "Here the [[environment|environment]] is a shell-accessible workspace, the [[action|action space]] is bash code run through the [[cli|CLI]], and each [[observation|observation]] is the resulting stdout plus any state changes left behind on disk.",
+        "Picture a developer working purely through a terminal window: the agent writes a command, runs it, reads the output or error trace, adjusts files, and repeats the [[agent-loop|agent loop]] until it finishes tasks ranging from fixing a GitHub issue to building a codebase from scratch (vibecoding, as tested in ProgramBench)."
+      ]
+    },
+    {
+      "title_zh": "“会写代码的机器”简史：从编译器到早期神经网络",
+      "title_en": "A brief history of machines that code",
+      "pages": [
+        12,
+        25
+      ],
+      "points_zh": [
+        "让机器自动写代码并非大模型时代才出现：1950 年代的编译器常被视为第一代“自动编程”机器，把 Fortran 等高级语言翻译成底层汇编；1960 年代兴起的程序合成（Program Synthesis）则开始尝试直接从规约生成程序。",
+        "早期的符号合成沿着两条路线推进：归纳合成（Inductive Synthesis）给出若干输入输出样例，把写程序变成在巨大搜索空间里找匹配；1980 年代的演绎合成（Deductive Synthesis）则从严格数学约束与不变量出发，靠逻辑证明和等价改写保证程序“天生正确”。",
+        "2010 年代起，研究者开始把自然语言当作程序规约，并转向神经网络方法：一类教网络直接模拟程序行为（程序归纳），另一类教网络生成代码文本（程序合成）。",
+        "到了 2020 年代初期，BERT、ELMo 等早期语言模型的训练和评测套路被迅速迁移到代码领域，催生了用[[embedding|向量嵌入]]和序列模型处理代码的浪潮，为后来的大模型编程铺平了道路。"
+      ],
+      "points_en": [
+        "Machines that write code long predate LLMs: 1950s compilers were called “automatic programming” because they turned high-level Fortran into assembly, and 1960s program synthesis began generating programs directly from specifications.",
+        "Classic symbolic synthesis took two paths: inductive synthesis searched for a program matching input-output examples, while 1980s deductive synthesis started from formal constraints and invariants, deriving provably correct code via correctness-preserving rewrites.",
+        "In the 2010s, researchers treated natural language as a specification and shifted to neural methods—both program induction (training a network to behave like a program) and program synthesis (training it to output code).",
+        "By the early 2020s, ideas from early language models like BERT and ELMo were adapted to code through code [[embedding|embeddings]] and neural generation, setting the stage for modern LM coding systems."
+      ]
+    },
+    {
+      "title_zh": "评测演进（上）：从代码相似度到 HumanEval 执行验证",
+      "title_en": "Evaluation part 1: from text similarity to HumanEval execution",
+      "pages": [
+        26,
+        33
+      ],
+      "points_zh": [
+        "早期神经代码模型（Code2Vec、CodeBERT、CodeT5、PLBart 等）在评测生成质量时，主要沿用机器翻译的思路——看生成代码和参考答案长得像不像（例如针对代码调整过的 CodeBLEU）。",
+        "关键转折点一：代码长得像不像根本不重要，两段写法完全不同的代码可以实现一模一样的功能，正如两道解法各异的数学证明都可以拿满分。",
+        "[[humaneval|HumanEval]] 因此把[[evaluation|评测]]重心切换到了“跑起来看对不对”：它设计了 164 道由文档字符串生成独立 Python 函数的题目（难度类似初中级算法面试题），不再比对字面相似度，而是直接用[[unit-test|单元测试]]自动验证代码正确性。",
+        "幻灯片还点出一个常见现象：即便面对同一道题，编程模型每次写出的解法也并不稳定一致，这也解释了为什么执行验证和多次采样统计比单次字面比对更有意义。"
+      ],
+      "points_en": [
+        "Early neural code systems (Code2Vec, CodeBERT, CodeT5, PLBart) were initially judged by surface similarity against a reference solution, using metrics such as CodeBLEU adapted from translation.",
+        "Observation 1 broke that habit: textual similarity misses the point, because two completely different implementations can satisfy the exact same behavior—much like two distinct proofs of one geometry theorem.",
+        "[[humaneval|HumanEval]] pivoted [[evaluation|evaluation]] to execution: across 164 standalone Python problems framed from docstrings (roughly easy-to-medium coding interview difficulty), candidate functions are graded automatically by running [[unit-test|unit tests]].",
+        "The slides also highlight that given the exact same prompt, coding models rarely produce the exact same implementation twice, reinforcing why execution-based checks beat string matching."
+      ]
+    },
+    {
+      "title_zh": "评测演进（中）：交互式编程与真实软件工程的差距",
+      "title_en": "Evaluation part 1 continued: interactive coding and real repositories",
+      "pages": [
+        34,
+        50
+      ],
+      "points_zh": [
+        "关键转折点二：写代码本质上是交互式的。人类程序员从来都是“写一点 → 跑一下 → 看报错改一改”，而 [[humaneval|HumanEval]]、APPS、MBPP 测的却是一锤子买卖式的[[static-vs-e2e|静态]]单步补全。",
+        "InterCode 把 [[react|ReAct]] 范式引入编程评测，给模型配上一个可执行的终端环境；结果非常干脆——只要允许模型在终端里试运行和调试，所有模型在各类任务上的表现都会一致提升。",
+        "关键转折点三：面试题远远代表不了真实软件工程。真实代码库有庞大的接口、错综复杂的[[dependency-graph|依赖图]]、海量文档和众多维护者，模型要面对极长的[[context-window|上下文窗口]]、精准定位缺陷位置、遵守代码风格并权衡不同改法的连锁影响。",
+        "[[swe-bench|SWE-bench]] 把开源社区真实的 Issue 和合并拉取请求（PR）打包成了可执行任务，结果早期模型几乎全军覆没；至此，编程评测完成了从“单步生成 + 字面相似度”到“终端交互开发 + 隐藏[[unit-test|单元测试]]验证”的彻底转向。"
+      ],
+      "points_en": [
+        "Observation 2: real programming is interactive. Humans work in a write-execute-revise loop, whereas [[humaneval|HumanEval]], APPS, and MBPP test static one-shot function completion rather than [[static-vs-e2e|end-to-end]] execution feedback.",
+        "InterCode brought the [[react|ReAct]] paradigm into a live terminal benchmark, and the payoff was clear: models improved across the board once they could run code and debug from real execution output.",
+        "Observation 3: interview puzzles barely resemble real software engineering, where codebases have large APIs, tangled [[dependency-graph|dependency graphs]], long documentation, and style conventions—demanding long [[context-window|context]], bug localization, and design trade-offs.",
+        "Converting real open-source issue-PR pairs into [[swe-bench|SWE-bench]] exposed how badly models struggled, completing the shift from static prompt-to-code similarity scoring to terminal development verified by hidden [[unit-test|unit tests]]."
+      ]
+    },
+    {
+      "title_zh": "脚手架为什么重要：从 RAG 基线到 SWE-agent 的 ACI 设计",
+      "title_en": "Why scaffolds matter: from RAG baselines to SWE-agent's ACI",
+      "pages": [
+        51,
+        63
+      ],
+      "points_zh": [
+        "有了真实代码基准后，问题马上变成“怎么让模型去碰这个环境”。[[swe-bench|SWE-bench]] 最早的基线走的是 [[rag|RAG]] 路线：用稀疏[[retriever|检索器]]捞出相关文件再让模型改，甚至在 37 个仓库、19,000 条 Issue-PR 对上用 [[lora|LoRA]] 微调出了支持最长 30K Token 的 SWE-Llama 7B/13B。",
+        "为什么不能把 GPT-4 直接丢进原始 bash？因为大语言模型和人类不一样：它按离散步骤行动、极易被冗长嘈杂的终端输出带偏，也看不见 VSCode 或 vim 的图形界面，却同样需要翻页查看、精确编辑和语法检查等趁手能力。",
+        "[[mini-swe-agent|SWE-agent]] 由此提出“智能体-计算机接口”（ACI），幻灯片指出 ACI、[[harness|Harness]]、Scaffold 和 Agent 在这一语境下说的其实是同一件事——介于模型与终端之间、专门为模型顺手操作而设计的交互中间层。",
+        "早期把原始 InterCode 直接套到 Claude 3 Opus 或 GPT-4-Turbo 上时，常常出现一步错步步错的“级联失败”；通过改进[[context-management|上下文管理]]（例如把无效出错步骤从历史中清理掉）、对脚手架设计做消融实验并分析[[trajectory|轨迹]]，研究者发现精心设计的接口能大幅抬高模型解决率。"
+      ],
+      "points_en": [
+        "Once real repo tasks existed, the bottleneck became how models touch the environment. Early [[swe-bench|SWE-bench]] baselines relied on [[rag|RAG]] (a sparse [[retriever|retriever]] picking files to edit), including SWE-Llama 7B/13B models [[lora|LoRA]]-tuned on 19,000 issue-PR pairs across 37 repositories with sequences up to 30K tokens.",
+        "Plugging GPT-4 straight into raw bash failed at first because models differ from human developers: they act in discrete turns, get derailed by noisy stdout, and cannot use visual GUIs like VSCode or vim, even though they still need clean navigation and editing ergonomics.",
+        "[[mini-swe-agent|SWE-agent]] introduced the Agent-Computer Interface (ACI)—noting that ACI, [[harness|harness]], scaffold, and agent all refer to the middleware mediating how an LM operates inside a terminal.",
+        "Vanilla bash loops triggered cascading failures in models like Claude 3 Opus and GPT-4-Turbo; adding [[context-management|context management]] (such as pruning errant actions), ablating harness choices, and inspecting [[trajectory|trajectories]] showed how strongly interface design lifts performance."
+      ]
+    },
+    {
+      "title_zh": "脚手架百花齐放与“模型—脚手架”协同进化",
+      "title_en": "The scaffold explosion and model-scaffold co-evolution",
+      "pages": [
+        64,
+        73
+      ],
+      "points_zh": [
+        "2024 年到 2025 年初，社区同时探索固定[[workflow|工作流]]和自主智能体两条路线；而到了 2025 年中，几乎所有主流 AI 编程系统都已经全面转向以 [[react|ReAct]] 为核心的智能体架构，把方向盘交给了模型。",
+        "这期间涌现出多种截然不同的[[harness|脚手架]]思路：有的收紧搜索空间，有的扩展工具箱让编程代理演变成通用代理；Agentless 干脆砍掉自由决策，用“定位 → 修复 → 验证”三段式流程以极低[[cost|成本]]拿到颇具竞争力的成绩；SWE-Search 则引入[[tree-search|树搜索]]与[[backtrack|回溯]]，靠多花[[test-time-compute|推理时算力]]换更高准确率。",
+        "最耐人寻味的反转来自 [[mini-swe-agent|mini-SWE-agent]]：当底座模型经过大量代理式训练变得足够强以后，不再需要复杂定制界面，短短约 100 行纯 bash 脚手架就足以跑出优异表现——兜了一大圈，似乎又回到了最朴素的 InterCode，甚至出现了智能体临场自己合成工具的玩法。",
+        "这正是讲者强调的“协同进化”：先靠精巧脚手架把任务跑通，再把这些交互模式喂给模型做后训练；模型吸收之后不再需要那么多“保姆式”提示和特制工具，能够自如驾驭多种脚手架。"
+      ],
+      "points_en": [
+        "Through 2024 and early 2025, researchers pursued both fixed [[workflow|workflows]] and autonomous agents, but by mid-2025 nearly all AI coding systems converged on [[react|ReAct]]-style agents with the model in the driver's seat.",
+        "Along the way, [[harness|scaffolds]] branched into distinct philosophies: constraining search, expanding toolkits toward general agents, stripping autonomy away in Agentless (localize → repair → validate at a fraction of the [[cost|cost]]), and spending more [[test-time-compute|test-time compute]] via [[tree-search|tree search]] and [[backtrack|backtracking]] in SWE-Search.",
+        "Then came a striking full-circle twist: [[mini-swe-agent|mini-SWE-agent]] showed that once base models are strong enough, roughly 100 lines of plain bash scaffold suffice—returning to the spirit of InterCode, while newer agents even synthesize their own tools on the fly.",
+        "The takeaway is co-evolution: scaffold breakthroughs unlock agentic behavior, models get trained on those trajectories, and stronger models need less hand-holding while generalizing across many scaffolds."
+      ]
+    },
+    {
+      "title_zh": "评测演进（下）：超越修 Bug 的新一代代码基准",
+      "title_en": "Evaluation part 2: next-generation coding benchmarks",
+      "pages": [
+        74,
+        84
+      ],
+      "points_zh": [
+        "[[evaluation|评测]]与模型能力形成了四步共生飞轮：先找出模型仍做不好的真实难题 → 大规模构造类似的可执行[[env-gym|训练环境]]与任务 → 用这些任务对模型做[[pretraining|后训练]] → 模型刷爆旧榜后再造更难的新评测，循环往复。",
+        "除了把 [[swe-bench|SWE-bench]] 扩展到更多编程语言、仓库与功能类型的衍生套件外，新一代[[benchmark|基准测试]]正把触角伸向软件工程的各个角落：[[terminal-bench|Terminal-Bench]] 用 70–100 个精挑细选、人工复核的杂项终端任务，测试超出“改 GitHub 仓库”之外的综合实操能力。",
+        "其他新兴方向同样各攻一城：MLE-bench、PaperBench 与 PostTrainBench 考模型“能不能训练和复现 AI 模型”；Commit0、NL2Repo 与 ProgramBench（Yang 等，2026）考从零写出完整代码库；CyBench 与 CyberGym 聚焦网络安全攻防（如夺旗赛 CTF）。",
+        "更有像 SWE-sweep、SWEeper-bench 这样把“自己去发现哪里有 Bug”的担子也交给模型的评测，以及结尾提到的 DeepSWE 等新前沿——它们共同推动着“更难的考题造就更强的智能体，更强的智能体又逼出更难的考题”的螺旋上升。"
+      ],
+      "points_en": [
+        "[[evaluation|Evaluations]] and model capabilities now run in a four-step symbiotic cycle: identify realistic tasks models still fail, build matching [[env-gym|environments]] at scale, [[pretraining|post-train]] models on them, and repeat as old benchmarks saturate.",
+        "Beyond [[swe-bench|SWE-bench]] follow-ups spanning more languages and repositories, [[terminal-bench|Terminal-Bench]] moves past GitHub issue editing with sets of 70–100 hand-curated, reviewed potpourri terminal tasks.",
+        "New benchmarks target missing slices of software work: MLE-bench, PaperBench, and PostTrainBench test whether models can train models; Commit0, NL2Repo, and ProgramBench (Yang et al., 2026) test writing whole repositories from scratch; CyBench and CyberGym cover cybersecurity tasks like capture-the-flag.",
+        "Meanwhile, SWE-sweep and SWEeper-bench shift the burden of discovering bugs onto the agent itself—illustrating, alongside DeepSWE in the summary, how harder [[benchmark|benchmarks]] and stronger agents continuously push the frontier together."
+      ]
+    }
+  ],
+  "key_terms": [
+    "coding-agent",
+    "swe-bench",
+    "harness",
+    "mini-swe-agent",
+    "react",
+    "cli",
+    "humaneval",
+    "unit-test",
+    "terminal-bench",
+    "workflow"
+  ],
+  "check_zh": [
+    "按这节课的三次关键观察，复述编程评测是如何从 CodeBLEU 一步步演化到 HumanEval、InterCode 再到 SWE-bench 的？每一步补上了上一代的什么盲区？",
+    "为什么早期做 SWE-agent 时需要精心设计专门的智能体-计算机接口（ACI），而后来 mini-SWE-agent 用大约 100 行纯 bash 也能跑得很好？",
+    "比较 Agentless（固定工作流）、SWE-Search（树搜索回溯）和纯 ReAct 编程代理三种脚手架，它们在自主程度、推理成本和适用场景上有什么取舍？"
+  ],
+  "check_en": [
+    "Trace the three observations that moved coding evaluation from CodeBLEU to HumanEval, InterCode, and SWE-bench—what blind spot did each step expose?",
+    "Why did early SWE-agent need a carefully crafted Agent-Computer Interface (ACI), yet later mini-SWE-agent could succeed with roughly 100 lines of plain bash?",
+    "Compare Agentless (fixed workflow), SWE-Search (tree search with backtracking), and a standard ReAct coding agent in terms of autonomy, compute cost, and where each shines."
+  ],
+  "watch_zh": "重点暂停在第 34–50 页（编程评测三次转折的对比逻辑）、第 54–62 页（为什么原始终端难倒早期模型以及 ACI 的消融效果）和第 68–73 页（Agentless、SWE-Search、mini-SWE-agent 到协同进化的转折）。第 14–25 页的编程历史沿革可以快速浏览，抓住“符号规约 → 神经生成”的主线即可。",
+  "watch_en": "Pause on pages 34–50 (the three evaluation turning points), 54–62 (why raw bash tripped up early models and how ACI ablations helped), and 68–73 (Agentless, SWE-Search, mini-SWE-agent, and the co-evolution takeaway). Skim pages 14–25 for the high-level arc from symbolic synthesis to neural code models."
+}

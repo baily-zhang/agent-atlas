@@ -1,0 +1,133 @@
+{
+  "code": "z13",
+  "tldr_zh": "这节课讲清了怎么给 [[agent|智能体]] 搭一套靠谱的 [[benchmark|基准测试]]：先把普通语言模型测试（考试、对话、安全）与多步交互的 Agent 基准拉开界限，再用“任务定义（问题陈述、[[environment|环境]]、[[verifier|验证器]]）+ 评测协议（次数、终止条件、预算、[[harness|脚手架]]与汇总口径）”两块积木拆解了十个跨领域代表基准；后半场给出“好基准”的七项清单和“可信分数”的四条底线，提醒大家别掉进古德哈特定律和挑最好成绩报喜不报忧的坑。",
+  "tldr_en": "This lecture lays out how to design trustworthy [[benchmark|benchmarks]] for [[agent|agents]]. It contrasts single-turn LM tests (exams, chat, safety) with multi-step agent evals, decomposes ten landmark suites into task formulation (problem statement, [[environment|environment]], [[verifier|verification]]) plus evaluation protocol (rollouts, budgets, [[harness|scaffolds]], aggregation), and closes with a seven-item checklist for good benchmarks and four rules for credible scores.",
+  "why_zh": "不管是挑模型、改提示词还是向老板汇报“新版本涨了 5 个点”，你都需要先分清这个分数到底靠不靠谱。掌握“任务定义 vs. 评测协议”和“好基准 / 可信分数”两张清单，既能看穿水分榜单，也能帮你把自家业务的内部 [[evaluation|评测]] 搭扎实。",
+  "why_en": "Whether you pick models, iterate on a scaffold, or present a \"+5 point\" gain to stakeholders, you need to know if the number means anything. Separating task formulation from evaluation protocol—and applying the good-benchmark and trustworthy-score checklists—helps you spot hollow leaderboards and build durable internal [[evaluation|evals]].",
+  "sections": [
+    {
+      "title_zh": "什么是基准测试？从训练损失到考试、对话与安全榜单",
+      "title_en": "What is a benchmark? From training loss to exam, chat, and safety suites",
+      "pages": [3, 24],
+      "points_zh": [
+        "前面十几讲既讲了怎么搭 [[agent|Agent]] 系统，也讲了怎么用优化与数据把模型训强；但没有靠谱的 [[evaluation|评测]]，根本分不清改动到底有没有真的生效。",
+        "只盯训练 [[loss|损失函数]] 远远不够，还要测模型能不能做好真实世界任务。早期语言模型评测多是单轮的 `response = LM(prompt)`，后来逐步演化出三大非智能体赛道：考试题（如覆盖 57 学科的 MMLU、扩展到 10 选项并清噪的 MMLU-Pro、博士级难度的 GPQA、更难的 Humanity's Last Exam）、对话偏好榜（AlpacaEval、引入真实用户在线投票的 Chatbot Arena）与安全红队榜（HarmBench、包含 5,694 条提示覆盖 314 类风险的 AIR-Bench）。",
+        "打个比方，看训练损失像只看学生刷题本的错题率，而公开 [[benchmark|基准测试]] 像统考与实战演练——不同基准在题目形态、预期输出和打分方式上差异极大，没有一套题能包打天下。",
+        "随着模型越来越强，单轮问答渐渐摸到天花板，行业开始需要真正能在环境里多步干活的智能体基准。"
+      ],
+      "points_en": [
+        "Earlier lectures showed how to build [[agent|agent]] systems and train stronger models, yet without solid [[evaluation|evaluation]] you cannot tell whether any change truly helped.",
+        "Lowering training [[loss|loss]] is not enough—we need to know if a model handles real-world tasks. Non-agentic LM benchmarks evolved from single-turn `response = LM(prompt)` suites into three families: exams (57-domain MMLU, cleaner 10-option MMLU-Pro, PhD-level GPQA, Humanity's Last Exam), chat win-rate/Elo boards (AlpacaEval and live-prompt Chatbot Arena), and [[safety|safety]] tests (HarmBench and AIR-Bench with 5,694 prompts across 314 risk categories).",
+        "Think of training loss like checking homework drills, while a [[benchmark|benchmark]] is a standardized exam: suites vary widely in task shape, outputs, and grading, and no single test captures every ability.",
+        "As single-turn tests saturate, the focus shifts to benchmarks where models act over multiple turns inside real environments."
+      ]
+    },
+    {
+      "title_zh": "为什么基准如此重要，又为何暗藏古德哈特定律",
+      "title_en": "Why benchmarks matter—and Goodhart's Law",
+      "pages": [25, 28],
+      "points_zh": [
+        "[[benchmark|基准测试]]并不是自然语言处理的专利，计算机视觉、推荐系统、机器人和科学机器学习都靠它运转；它同时承担三项角色：提供实证**度量**、凝聚全行业的**攻关方向**、建立统一的**沟通语言**（让“在某榜单涨了 5 分”对所有人含义一致）。",
+        "但基准有一面危险的镜子叫**古德哈特定律**：一旦某个指标被拿来当优化目标，它就不再是好指标。就像按字数给作文打分，很快就会收获一堆冗长却空洞的文章。",
+        "对做 Agent 产品的团队而言，这意味着不能把单一外部榜单当唯一 KPI，必须盯着真实业务表现并警惕[[reward-hacking|刷榜钻空子]]。"
+      ],
+      "points_en": [
+        "[[benchmark|Benchmarks]] anchor every empirical AI subfield—vision, recommenders, robotics, and ML for science—serving three functions: **measurement** for experiments, **direction** aligning a community around shared problems, and **communication** so a \"+5\" claim means the same thing across papers.",
+        "Their dark side is **Goodhart's Law**: once a metric becomes the target, it stops measuring what you care about—grade essays by word count and you get long essays rather than good ones.",
+        "For product teams, treating one public leaderboard as the sole goal invites [[reward-hacking|gaming]] rather than real-world gains."
+      ]
+    },
+    {
+      "title_zh": "Agent 基准解剖：任务定义 + 评测协议",
+      "title_en": "Anatomy of an agent benchmark: task formulation plus evaluation protocol",
+      "pages": [29, 37],
+      "points_zh": [
+        "Agent 基准与传统问答有三处根本不同：输入不是一条静态[[prompt|提示词]]，而是“任务 + [[environment|环境]]”；交互不是一问一答，而是多轮“[[action|动作]] ⇔ [[observation|观察]]”；输出不是一段文字，而是整条[[trajectory|轨迹]]加上被改变后的环境状态。",
+        "课程把一套 Agent 基准拆成两大模块：**任务定义**（题目本身）和**评测协议**（怎么跑系统的规则）。任务定义包含三要素：问题陈述（要求产出什么交付物）、环境（在哪干活、初始有哪些资源）、[[verifier|验证方式]]（怎么给结果打分）。",
+        "评测协议则规定不绑死在题目里的运行参数：每道题跑几次 [[rollout|试跑]]、何时终止（最大步数、墙钟时间、算力预算还是由 Agent 自行结束）、模型超参（如推理档位和温度）、[[harness|脚手架]]和工具是固定还是自带、以及最终怎么汇总并报告[[cost|成本]]、步数与 [[token|Token]] 消耗。",
+        "分清这两层非常关键：同一批题目，换一套脚手架、拉高重试次数或放宽步数上限，分数就会天差地别。"
+      ],
+      "points_en": [
+        "Agent evals differ from exam or chat tests in three ways: input is a task plus an [[environment|environment]] rather than a lone [[prompt|prompt]]; interaction spans many [[action|action]]-and-[[observation|observation]] turns; and output is a full [[trajectory|trajectory]] plus the altered environment.",
+        "The lecture splits any agent benchmark into two halves: **task formulation** (problem statement, environment and initial assets, and [[verifier|verification]]) and **evaluation protocol** (how an agent system is actually run).",
+        "The evaluation protocol specifies rollouts per task, termination rules (max turns, wall-clock time, compute budget, or self-stop), LM settings (reasoning effort, temperature), fixed versus bring-your-own [[harness|harness]] and tools, and how outcomes plus [[cost|cost]], turns, and [[token|tokens]] are aggregated.",
+        "Keeping these two halves distinct matters because changing the scaffold, retry count, or turn budget can swing scores dramatically on the exact same tasks."
+      ]
+    },
+    {
+      "title_zh": "十个代表基准巡礼：从文字冒险到真实软件与长期经营",
+      "title_en": "Tour of ten agent benchmarks: from text games to real repos and long-horizon worlds",
+      "pages": [38, 50],
+      "points_zh": [
+        "早期的环境基准先在轻量模拟器里起步：TextWorld 用程序生成文字冒险游戏，ALFWorld 把家居任务做成对应 3D 模拟器的文字交互，[[webarena|WebShop]] 让模型在仿真电商站按要求买商品并按匹配度评分。",
+        "面向真实工程与界面的主力基准逐步成熟：[[swe-bench|SWE-bench]] 用热门 Python 仓库的真实 GitHub 工单配仓库自带[[unit-test|单元测试]]验真；[[webarena|WebArena]] 自建购物、论坛、GitLab、地图等网站副本按终态判分；[[tau-bench|τ-bench]] 让客服 Agent 遵循业务政策与模拟用户对话，最后检查数据库状态。",
+        "近两年基准进一步走向复杂系统与超长视野：[[terminal-bench|Terminal-Bench]] 包含 89 道纯终端真实工作流难题（每题独立 Docker 与测试）；[[osworld|OSWorld]] 让 Agent 看[[screenshot|截图]]跨桌面应用操作真实操作系统；[[browsecomp|BrowseComp]] 专考需要持续创意检索但找到后极易验证的冷门事实。",
+        "更前沿的一批把时间跨度和开放度拉到极限：CodeClash 让 Agent 多轮迭代代码库并上场正面竞技（只给目标不给指令）；VendingBench 让模型连着经营多天虚拟自动售货机业务（管库存、定价和供应商）按最终净资产计分；AIRS-bench 从前沿论文抽出 20 道机器学习研究题，不给基线代码，直接和人类最优结果比拼。"
+      ],
+      "points_en": [
+        "Early agent suites started in lightweight simulators: TextWorld procedurally generates text-adventure quests, ALFWorld turns 3D household chores into text games, and [[webarena|WebShop]] scores product purchases on a simulated store.",
+        "Flagship real-world benchmarks then raised realism: [[swe-bench|SWE-bench]] grades fixes to real Python GitHub issues using repository [[unit-test|unit tests]]; [[webarena|WebArena]] tests self-hosted copies of real sites (shopping, forums, GitLab, maps); and [[tau-bench|τ-bench]] pairs policy-bound support agents with an LLM user and checks the final database.",
+        "Newer suites expand to terminals, desktops, and deep search: [[terminal-bench|Terminal-Bench]] bundles 89 real terminal workflows in Docker containers with tests; [[osworld|OSWorld]] checks final OS state after [[screenshot|screenshot]]-driven desktop tasks; and [[browsecomp|BrowseComp]] hunts obscure facts that require persistent browsing yet verify cleanly.",
+        "Frontier suites push [[long-horizon|long-horizon]] autonomy even further: CodeClash pits evolving codebases in multi-round arenas given goals rather than instructions; VendingBench scores multi-day simulated vending-machine operations by final net worth; and AIRS-bench tests 20 ML research tasks from scratch against human SOTA."
+      ]
+    },
+    {
+      "title_zh": "好基准的七项标准与“提出→饱和→替换”生命周期",
+      "title_en": "Seven properties of a good benchmark and the benchmark lifecycle",
+      "pages": [51, 62],
+      "points_zh": [
+        "讲师提出评估一套好 [[benchmark|基准]] 的七个维度：有挑战性（留出进步空间）、自然真实（反映真实需求而非为难而难）、有区分度（能拉开系统间细微差距）、易运行（最好一条脚本搭好环境、命令行调配置）、易验证（既跑得顺又真正有效）、可解释（能复盘 [[trajectory|轨迹]] 查明败因）、持久耐用（扛得住[[contamination|数据污染]]与[[reward-hacking|奖励作弊]]）。",
+        "这七项之间天然存在拉扯：比如“写一部好美剧”既难又自然，但极难验证——用 [[llm-judge|模型评委]] 容易偏爱长文或自身风格、上线看收视率又受营销干扰且要等几个月、用获奖当代理指标又太稀疏主观。",
+        "因此基准不是一劳永逸的静态考卷，而是“活软件”，会不断经历**提出 → 适配 → 饱和 → 替换**的周期：例如考试从 MMLU → MMLU-Pro → GPQA → HLE；编程从 SWE-bench Verified → Multilingual → Pro → DeepSWE；终端从 Terminal-Bench 1.0 → 2.1 → 4.0；客服从 ToolEmu → τ-bench → τ2-bench。",
+        "打个比方，基准就像不断升级的体检项目：旧指标大家都满分后，必须换更精细的新仪器，才能继续看见差距。"
+      ],
+      "points_en": [
+        "A good [[benchmark|benchmark]] balances seven properties: **challenging** (headroom left), **natural** (mirrors real work), **discriminative** (separates systems), **easy to run** (ideally one setup script and CLI flags), **easy to verify** (smooth and meaningful), **interpretable** (inspectable [[trajectory|trajectories]]), and **durable** (resists [[contamination|contamination]] and [[reward-hacking|reward hacking]]).",
+        "These qualities pull against each other: \"write a great TV show\" is challenging and natural yet hard to verify—an [[llm-judge|LLM judge]] carries style and length biases, live release metrics take months and are confounded by marketing, and awards are sparse and subjective.",
+        "Benchmarks are living software that cycle through **propose → adapt → saturate → replace**: exams moved from MMLU to MMLU-Pro, GPQA, and HLE; coding from SWE-bench Verified to Multilingual, Pro, and DeepSWE; terminals through Terminal-Bench 1.0, 2.1, and 4.0; and tool use from ToolEmu to τ-bench and τ2-bench.",
+        "Like medical diagnostics, once every system clears an old threshold, the field needs sharper instruments to keep measuring progress."
+      ]
+    },
+    {
+      "title_zh": "什么样的分数才可信？四条底线守住评测协议",
+      "title_en": "What makes a score trustworthy? Four rules for honoring the protocol",
+      "pages": [63, 71],
+      "points_zh": [
+        "好基准解决的是“题出得好不好”，而可信分数看的是“考场纪律严不严”——即是否老老实实遵守评测协议。课程列出四条检查底线：公平、可复现、透明、诚实。",
+        "**公平与可复现**要求严格对齐基准规定的 [[harness|脚手架]]、工具、步数/时间/费用预算、模型版本、重试次数和联网权限，并锁定数据集与容器镜像版本；若有偏离必须明说改了什么以及原因。",
+        "**透明**要求不只报一个孤零零的百分比，还要给出运行次数、误差棒、单题[[cost|成本]]与排除掉的题目。幻灯片举了直观例子：70% 表面高于 67%，但如果 3% 差距落在误差棒里、且高分方案单题贵了 3 倍，结论就完全不同。",
+        "**诚实**有三不准：绝不在测试集上调参（例如 2015 年 ImageNet 竞赛曾有队伍因刷测试集次数过多被取消资格）、绝不跑 10 次挑最幸运那 1 次当 pass@1 报喜、绝不拿特调版本刷榜却开源另一个缩水版本。"
+      ],
+      "points_en": [
+        "Good benchmarks govern task formulation; trustworthy scores govern how faithfully you follow the evaluation protocol, summarized in four rules: **fair**, **reproducible**, **transparent**, and **honest**.",
+        "**Fairness and reproducibility** mean matching the benchmark's [[harness|scaffold]], tools, turn/time/cost budgets, model snapshot, attempts per task, and resource access—pinning versions and documenting any deviation.",
+        "**Transparency** means reporting runs, error bars, [[cost|costs]], and excluded tasks alongside headline numbers: 70% looks better than 67% until you see the 3% gap sits inside error bars and costs 3× more per task.",
+        "**Honesty** forbids three shortcuts: tuning on the test set (as in the 2015 ImageNet disqualification), cherry-picking the luckiest of 10 runs as pass@1, and reporting a leaderboard-tuned variant while shipping a different system."
+      ]
+    }
+  ],
+  "key_terms": [
+    "benchmark",
+    "evaluation",
+    "swe-bench",
+    "tau-bench",
+    "terminal-bench",
+    "osworld",
+    "webarena",
+    "browsecomp",
+    "verifier",
+    "contamination"
+  ],
+  "check_zh": [
+    "用自己的话说清：Agent 基准为什么要拆成“任务定义”和“评测协议”两部分？各包含哪些要素？",
+    "挑出“好基准”七大标准里最容易互相冲突的一对（比如自然真实 vs. 容易验证），举一个你熟悉的产品场景说明你会怎么折中。",
+    "如果某家模型厂商发帖宣称“我们在某 Agent 基准上拿到 70%，超过竞品的 67%”，按“可信分数”四条清单，你会追问哪几个关键问题？"
+  ],
+  "check_en": [
+    "In your own words, why should an agent benchmark be separated into task formulation and evaluation protocol, and what belongs in each?",
+    "Pick two properties from the seven-item good-benchmark checklist that often conflict (such as natural vs. easy to verify), and explain how you would balance them for a real product.",
+    "If a vendor announces \"70% vs. a competitor's 67%\" on an agent benchmark, what specific questions from the trustworthy-score checklist would you ask before trusting the claim?"
+  ],
+  "watch_zh": "第 27–37 页（基准三大作用、古德哈特定律、任务定义 + 评测协议框架）、第 52–62 页（好基准七条清单与演化生命周期）以及第 65–69 页（可信分数四条清单与 70% vs. 67% 案例）最值得暂停精读。第 13–23 页的传统榜单和第 39–50 页的十个代表基准案例可以根据熟悉程度按倍速浏览。",
+  "watch_en": "Pause closely on pages 27–37 (why benchmarks matter, Goodhart's Law, and task formulation + evaluation protocol), pages 52–62 (the seven properties, tensions, and lifecycle), and pages 65–69 (trustworthy score rules and the 70% vs. 67% example). Skim pages 13–23 (non-agentic benchmarks) and 39–50 (agent benchmark case studies) at higher speed if you already know those suites."
+}

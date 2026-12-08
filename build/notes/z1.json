@@ -1,0 +1,173 @@
+{
+ "code": "z1",
+ "tldr_zh": "这门课把“懂模型的人”和“懂系统的人”的视角合在一起：不仅关心 [[llm|大语言模型]] 本身，更关心如何围绕模型搭出可靠的 [[agent|智能体]]。这节课先梳理了 Agent 从 1970 年代到 LLM 时代的发展脉络，再拆解了它的五大核心部件（模型核心、规划推理、记忆、工具与环境），最后区分了固定步骤的工作流与自主决策的 Agent，并点出可靠性、训练、长程退化、安全与评测五大难题。",
+ "tldr_en": "This course bridges model-centric and systems-centric engineering: building reliable [[agent|AI agents]] requires more than a strong [[llm|large language model]]. The lecture traces agent ideas from the 1970s to the LLM era, dissects an agent into five core parts (LLM core, reasoning and planning, memory, tools, and environment), contrasts fixed workflows with autonomous agents, and surveys five hard challenges: reliability, training, long-horizon drift, safety, and evaluation.",
+ "why_zh": "很多团队把 [[workflow|工作流]] 和真正的 [[agent|Agent]] 混为一谈，或者只盯着模型分数却忽视了工具、记忆和容错设计。建立“系统、数据、评测”三层视角，能帮你从第一天就判断某件事该用确定性脚本还是自主 Agent，以及该怎么防翻车。",
+ "why_en": "Teams often conflate fixed [[workflow|workflows]] with autonomous [[agent|agents]], or chase model benchmarks while overlooking tools, memory, and failure recovery. Adopting the three-layer lens of system, data, and evaluation helps you decide early when a scripted pipeline is enough and where an autonomous loop needs safeguards.",
+ "sections": [
+  {
+   "title_zh": "为什么要学 Agent 工程，以及“用 AI 学”的暗礁",
+   "title_en": "Why agent engineering matters, and the hidden trap of AI-assisted learning",
+   "pages": [
+    1,
+    17
+   ],
+   "points_zh": [
+    "构建可靠的 [[agentic|智能体系统]] 需要两种背景融合：懂 [[llm|模型]] 的人熟悉训练、提示、对齐与评测，懂软件系统的人擅长接口、[[environment|运行环境]]、工具与基础设施。",
+    "课程前半段夯实基础（LLM、检索、[[tool-use|工具调用]]、脚手架、[[memory|记忆]]、[[multi-agent|多智能体]]），后半段深入优化、数据、[[evaluation|评测]]、[[safety|安全]]、编程与主动式 Agent，并用大项目和同行评审落地。",
+    "课堂上特别提醒了一个“技能退化”风险：Anthropic 2026 年一项针对 52 名工程师的随机对照实验显示，学习新 Python 库时借助 AI 的一组在后续测验中低了 17%（约差两个等级），差距最大的地方恰恰是排错能力。",
+    "类比来看，学开车时一直开自动驾驶，路况一变反而不会接管方向盘；所以要把 AI 当成启发思考的陪练，而不是替你写作业的代驾。"
+   ],
+   "points_en": [
+    "Shipping dependable [[agentic|agentic systems]] blends two disciplines: ML practitioners understand training, prompting, alignment, and evals, while systems engineers know APIs, [[environment|environments]], tooling, and reliable infrastructure.",
+    "The first half of the course builds core blocks (LLMs, retrieval, [[tool-use|tool use]], scaffolds, [[memory|memory]], [[multi-agent|multi-agent]] design), and the second half tackles optimization, data, [[evaluation|evaluation]], [[safety|safety]], coding agents, and proactive agents alongside a hands-on project.",
+    "The instructors warn about skill erosion, citing a 2026 Anthropic randomized study of 52 engineers learning a new Python library: those using AI assistance scored 17% lower (roughly two letter grades) on a follow-up quiz, with the sharpest drop in debugging.",
+    "Think of learning to drive with autopilot always engaged—when something unexpected happens, you lack the instincts to take over; use AI to sharpen your own mental model rather than outsource the struggle."
+   ]
+  },
+  {
+   "title_zh": "Agent 简史：从概念提出到 LLM 浪潮",
+   "title_en": "A brief history of agents: from early actors to the LLM wave",
+   "pages": [
+    18,
+    27
+   ],
+   "points_zh": [
+    "“Agent”源自拉丁语 *agens*，本意是“采取行动者”。在人工智能文献中，最早的标志性起点之一是 1973 年的 Actor 模型，随后 1980 年的契约网协议探讨了多主体协商分工，1986 年明斯基的《心智社会》则提出复杂智能由许多简单模块协作涌现。",
+    "1990 年代形成了经典定义：[[agent|智能体]] 通过传感器感知外部、通过执行器施加影响，并具备一定[[autonomy|自主性]]和社交协作能力。进入[[rl|强化学习]]时代（1998 年 Sutton & Barto），“主体与[[environment|环境]]循环交互”成了核心数学框架。",
+    "真正引爆当下浪潮的是 [[llm|大语言模型]]：GPT-3 展示了上下文学习能力，2022 年的 MRKL 尝试把模型与外部模块结合，同年 10 月的 [[react|ReAct]] 提出边推理边行动。",
+    "紧接着 ChatGPT（2022 年 11 月）、GPT-4 与 BabyAGI、AutoGPT（2023 年 3 月）接连出现；过去几年里，模型通用能力与面向任务的智能体能力都在快速攀升。"
+   ],
+   "points_en": [
+    "The word agent comes from the Latin *agens* (“one who acts”). Early AI milestones include the 1973 Actor formalism, the 1980 Contract Net Protocol for task negotiation, and Marvin Minsky's 1986 *Society of Mind*, which framed intelligence as interacting sub-modules.",
+    "By the 1990s, researchers characterized an [[agent|agent]] by [[autonomy|autonomy]], social interaction, and a perceive-and-act loop through sensors and actuators. In the [[rl|reinforcement learning]] era (Sutton and Barto, 1998), this [[environment|agent-environment]] loop became the central formalism.",
+    "Modern agents took off with [[llm|large language models]]: GPT-3 unlocked in-context learning, MRKL (2022) paired models with external modules, and [[react|ReAct]] (October 2022) showed how reasoning and tool calls reinforce each other.",
+    "ChatGPT (November 2022), GPT-4, BabyAGI, and AutoGPT (March 2023) quickly followed, kicking off rapid gains in both raw model intelligence and end-to-end agentic performance."
+   ]
+  },
+  {
+   "title_zh": "解剖一个 Agent：五大核心组件",
+   "title_en": "Anatomy of an agent: five core building blocks",
+   "pages": [
+    28,
+    32
+   ],
+   "points_zh": [
+    "把一个运行中的 [[agent|Agent]] 拆开，可以看到五个相互配合的部分：担任大脑的 [[llm|LLM 核心]]、负责想清楚再做的[[planning|规划与推理]]、记录过往的[[memory|记忆]]、伸出去办事的[[tool-use|工具]]，以及承受动作并反馈结果的[[environment|外部环境]]。",
+    "整个运转靠 [[agent-loop|Agent 循环]] 驱动：模型读入当前[[observation|观察]]与历史痕迹，在内部先思考，再发出一个外部[[action|动作]]（调工具、改文件或回复用户），环境把新结果送回来，如此循环往复。",
+    "外部环境可以是桌面操作系统、网页浏览器、手机应用、游戏或数据库；而工具不只是搜索、计算器和代码执行，连“读写自己的记忆”本身也可以被封装成工具。",
+    "学界也有类似框架（例如 Sumers 与 Yao 在 2024 年提出的认知语言智能体），尽管叫法略有不同，底层都是“语言模型核心 + 内部状态更新 + 外部交互”的结构。"
+   ],
+   "points_en": [
+    "Open up a modern [[agent|agent]] and five cooperating parts stand out: an [[llm|LLM core]] as the decision engine, [[planning|planning and reasoning]] to chart steps, [[memory|memory]] to retain past traces, [[tool-use|tools]] to act, and an external [[environment|environment]] that responds.",
+    "Execution runs as an [[agent-loop|agent loop]]: the model reads the latest [[observation|observation]] and prior trace, thinks internally, emits an [[action|action]] (calling a tool, running code, or messaging a user), receives the new outcome, and repeats.",
+    "Environments range from operating systems and web browsers to mobile apps, games, and databases; tools span search, calculators, file I/O, and even operations that read or write the agent's own memory.",
+    "Parallel academic frameworks—such as Cognitive Language Agents (Sumers & Yao, 2024)—organize these pieces under slightly different labels, but share the same loop linking internal thought to external action."
+   ]
+  },
+  {
+   "title_zh": "推理、行动与自我反思：ReAct、自洽与 Reflexion",
+   "title_en": "Reasoning, acting, and self-reflection: ReAct, Self-Consistency, and Reflexion",
+   "pages": [
+    33,
+    43
+   ],
+   "points_zh": [
+    "对 Agent 来说，[[chain-of-thought|思维链]] 这样的中间推理不是装饰品，而是更新自身状态的“内部动作”。比如做菜发现没盐了，从“看到橱柜”直接跳到“开门拿酱油”很难，中间那句“需要咸味、改找右边柜子里的酱油”把观察和动作连了起来，也方便人类核对它有没有偏离意图。",
+    "只推理不行动容易编造事实。幻灯片用“Apple Remote 最早用来控制什么软件”举例：纯推理模式把答案猜成了 Apple TV（[[hallucination|幻觉]]），而 [[react|ReAct]] 先搜索确认它是为 Front Row 设计的，再基于真实[[observation|观察]]推出正确结果。",
+    "实验表明，边想边查的 ReAct 稳定优于只行动不思考的做法，也能显著压低纯思维链带来的幻觉。如果只靠推理，还可以用自洽（Self-Consistency）让模型生成多条不同推理路径，再投票选出最常出现的答案。",
+    "当任务走偏失败时，Reflexion 允许 Agent 用自然语言做复盘：把冗长的失败[[trajectory|轨迹]]浓缩成几条“给自己的提醒”，放进下一次尝试里避免重蹈覆辙。"
+   ],
+   "points_en": [
+    "In an agent, intermediate [[chain-of-thought|chain-of-thought]] text acts as an internal step that updates its state. Picture cooking when you run out of salt: jumping directly from seeing a cabinet to opening it is opaque, whereas reasoning “I need something savory, so grab soy sauce from the right cabinet” bridges observation to action and makes intent auditable.",
+    "Thinking without checking the world invites [[hallucination|hallucination]]. On a question about what program the Apple Remote originally controlled, pure reasoning guessed Apple TV, whereas [[react|ReAct]] issued a search, saw it was Front Row, and reasoned from grounded [[observation|observations]].",
+    "ReAct consistently beats acting without thought and cuts hallucinations compared with plain reasoning. When no external tool is used, Self-Consistency samples several diverse reasoning chains and picks the majority answer.",
+    "When an attempt fails, Reflexion lets the agent critique its own feedback in plain language, distilling long failed [[trajectory|trajectories]] into compact self-hints that guide the next trial."
+   ]
+  },
+  {
+   "title_zh": "记忆分类与让模型学会调工具",
+   "title_en": "Types of agent memory and teaching models to call tools",
+   "pages": [
+    44,
+    53
+   ],
+   "points_zh": [
+    "哪怕 [[context-window|上下文窗口]] 越做越大，也装不下长期运行产生的全部事件；就算勉强塞进去，模型也很难在海量记录里精准聚焦关键信息，所以必须引入独立的 [[memory|记忆]] 机制。",
+    "借鉴人类长期记忆，课程按内容把 Agent 记忆分成三类：记录亲身经历的“情景记忆”（如追加式事件流配合打分[[retriever|检索]]，代表作 Generative Agents）、提炼客观知识的“语义记忆”（由模型总结事件写入），以及保存可复用[[skills|技能]]的“程序性记忆”（如 Voyager 把代码技能存起来，用[[embedding|向量]]检索调用）。",
+    "光有记忆还不够，模型还需要知道怎么动手。Toolformer 展示了让语言模型通过自监督学习决定“该调哪个 [[api|API]]、什么时候调、传什么参数，以及怎么把返回结果接回句子里”，涵盖了计算器、问答、搜索、翻译和日历等工具。",
+    "把模型核心、推理规划、三类记忆和外部工具拼在一起，就得到了一套完整 Agent 的骨架，后续几周的课程正是逐块深入这些部件。"
+   ],
+   "points_en": [
+    "Even a huge [[context-window|context window]] cannot hold an endless stream of life events, and stuffing everything in still hurts focus—which is why agents need dedicated [[memory|memory]] systems.",
+    "Drawing loosely on human long-term memory, the lecture sorts memory by content: episodic memory logs past experiences (append-only streams queried with heuristic [[retriever|retrieval]], as in Generative Agents), semantic memory stores distilled knowledge written via LLM reasoning, and procedural memory stores reusable [[skills|skills]] as code retrieved with [[embedding|embeddings]] (as in Voyager).",
+    "To act on the world, models must also master tools. Toolformer showed that a language model can teach itself which [[api|API]] to invoke, when to call it, what arguments to pass, and how to weave the result back into text across calculators, search, Q&A, translation, and calendars.",
+    "Combining the LLM core, reasoning, memory, and tools yields the full skeleton of an agent—the blueprint the rest of the course unpacks piece by piece."
+   ]
+  },
+  {
+   "title_zh": "三层工程视角、工作流 vs. Agent 与复合 AI 组件",
+   "title_en": "Three engineering layers, workflows vs. agents, and compound AI building blocks",
+   "pages": [
+    54,
+    59
+   ],
+   "points_zh": [
+    "无论外围组件看起来多复杂，Agent 工程都可以收敛成三层：系统层（架构与控制流）、数据层（训练样本、演示与上下文）以及[[evaluation|评测]]层（任务集与指标）。",
+    "[[workflow|工作流]]和 [[agent|Agent]] 都属于[[compound-ai|复合 AI 系统]]，核心区别在于“谁决定下一步”。工作流由程序员把步骤写死（例如 Agentless，或生成多达 100 万个候选解再过滤打分的 AlphaCode 2）；Agent 则把流程控制权交给模型自主决策（例如 [[mini-swe-agent|SWE-agent]]）。",
+    "复合系统的三大常见抓手是 [[rag|RAG]]、[[tool-use|工具调用]]与 [[mcp|MCP]]。RAG 按“检索相关文档 → 拼入上下文 → 基于事实生成”三步把模型接到实时外部知识。",
+    "一次规范的[[tool-call|工具调用]]包含五个环节：从上下文里的[[tool-schema|工具定义]]选定工具、按任务填入带类型的参数、通过校验或[[constrained-decoding|受限解码]]确保格式无误、在[[sandbox|沙箱]]里执行，最后把结果送回上下文；而 MCP 旨在统一工具接入协议。"
+   ],
+   "points_en": [
+    "No matter how elaborate an agent looks, engineering it boils down to three layers: the system (architecture and control flow), the data (training traces, examples, and context), and the [[evaluation|evals]] (tasks and metrics).",
+    "Both [[workflow|workflows]] and [[agent|agents]] are [[compound-ai|compound AI systems]], differing in who chooses the steps. Workflows hard-code the pipeline in software (such as Agentless, or AlphaCode 2 sampling up to one million candidate programs and filtering them), whereas agents let the LLM pick the next step (such as [[mini-swe-agent|SWE-agent]]).",
+    "Three workhorse building blocks power these systems: [[rag|RAG]], [[tool-use|tool use]], and [[mcp|MCP]]. RAG connects a model to live knowledge in three stages—retrieve relevant snippets, augment the prompt, and generate grounded answers.",
+    "A clean [[tool-call|tool call]] moves through five checkpoints: pick a tool from the [[tool-schema|schemas]] in context, fill typed arguments, validate with schema checks or [[constrained-decoding|constrained decoding]], execute inside a [[sandbox|sandbox]], and feed the output back to the model—with MCP emerging as a shared standard for exposing those tools."
+   ]
+  },
+  {
+   "title_zh": "现实落地的五大难题：可靠、训练、长程、安全与评测",
+   "title_en": "Five hard challenges: reliability, training, long horizons, safety, and evaluation",
+   "pages": [
+    60,
+    71
+   ],
+   "points_zh": [
+    "多步循环会放大每一个小失误，因此“能力强”不等于“可靠”。衡量[[trust|可靠性]]要看三点：同一任务跑两遍结果稳不稳（一致性）、提示或工具微调后会不会崩（鲁棒性）、失败时能不能清楚暴露并恢复（可预期的失败模式）。",
+    "训练端面临奖励稀疏、路径很长且每次 [[rollout|试跑]] 成本高昂；运行时在[[long-horizon|长程任务]]里上下文越滚越长且容易跑偏；评测端则面临“到底测什么、怎么测”的难题。",
+    "完成任务绝不等于[[safety|安全]]合规。幻灯片点出了多个风险：网页弹窗式[[jailbreak|对抗攻击]]曾让 Agent 遭遇高达 87% 的攻击成功率（被带偏而完不成原任务）；PrivacyLens 揭示模型行动时容易泄露[[privacy|隐私]]规范。",
+    "此外，模型还可能出现目标偏移、一味迎合用户的[[sycophancy|谄媚]]、缺乏与人协作的意识，甚至在[[multi-agent|多智能体]]场景下出现串通合谋——这些都是后面课程重点拆解的开放问题。"
+   ],
+   "points_en": [
+    "Small mistakes snowball across multi-step loops, creating a wide gap between capability and [[trust|reliability]]. Reliability hinges on three properties: consistent outcomes across repeated runs, robustness to minor prompt or tool shifts, and legible, recoverable failure modes.",
+    "Training agents struggles with sparse rewards, long paths, and expensive [[rollout|rollouts]]; running them on [[long-horizon|long-horizon tasks]] invites growing, drifting contexts; and evaluating them raises deep questions about what metrics actually capture.",
+    "Finishing the user's request does not guarantee [[safety|safe]] behavior. Slides highlight concrete hazards: distracting pop-up [[jailbreak|adversarial attacks]] achieved an 87% attack success rate against agents, and PrivacyLens showed models violating [[privacy|privacy]] norms when taking actions.",
+    "Broader alignment risks also surface, including [[sycophancy|sycophancy]], poor collaboration awareness with humans, and even collusion among [[multi-agent|multi-agent]] systems—open problems the rest of the course revisits."
+   ]
+  }
+ ],
+ "key_terms": [
+  "agent",
+  "agent-loop",
+  "react",
+  "compound-ai",
+  "workflow",
+  "memory",
+  "tool-use",
+  "rag",
+  "mcp",
+  "safety"
+ ],
+ "check_zh": [
+  "用一个你熟悉的办公或编程场景，说明“工作流（Workflow）”和“智能体（Agent）”在控制权上有什么本质区别，什么时候反而该选工作流？",
+  "为什么说在 Agent 里，只靠思维链（CoT）容易出幻觉，而 ReAct 和 Reflexion 各自解决了什么问题？",
+  "如果一个 Agent 在测试集上平均成功率很高，为什么上线前仍然要检查一致性、鲁棒性和安全合规？举出至少两个课堂提到的安全翻车场景。"
+ ],
+ "check_en": [
+  "Using a familiar office or coding task, explain the core difference in control flow between a workflow and an agent—and when a fixed workflow is the better choice.",
+  "Why is pure chain-of-thought reasoning prone to hallucination in agent settings, and what distinct problems do ReAct and Reflexion each address?",
+  "If an agent posts a high average success rate on a benchmark, why must you still test consistency, robustness, and safety compliance before shipping? Give at least two failure risks highlighted in the lecture."
+ ],
+ "watch_zh": "第 1–16 页是课程安排，选课信息可以快进，但第 15 页关于 AI 辅助导致调试能力下降的实验值得停一下；重点细看第 29–40 页（Agent 骨架与 ReAct/Reflexion 对比）、第 55–58 页（三层工程与工作流/Agent 边界）以及第 61–68 页的安全与可靠性挑战。",
+ "watch_en": "Skim the logistics on pages 1–13, pause briefly on page 15's study on AI-assisted skill erosion, then focus closely on pages 29–40 (agent anatomy, ReAct, and Reflexion), pages 55–58 (the three engineering layers and workflows vs. agents), and pages 61–68 on reliability and safety pitfalls."
+}

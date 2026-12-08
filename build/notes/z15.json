@@ -1,0 +1,133 @@
+{
+  "code": "z15",
+  "tldr_zh": "这节课把镜头拉进基准里最棘手的一环——**验证与打分**。先对比代码、人工和 [[llm-judge|模型当评委]] 三类评分器的成本与盲区，再按三个阶段追溯模型评委的演进（从替代 NLP 指标、对齐人类偏好，到走进网页和工作区充当 Agent-as-a-Judge）；随后直击评委的三大系统性偏见（顺序、长度、自我偏好）与用少量人工标注校准的 AutoMetrics，最后拆清为什么平均值会骗人以及何时该报 [[pass-at-k|pass@k]]、何时必须报 [[pass-at-k|pass^k]]。",
+  "tldr_en": "This lecture zooms into the hardest part of evaluation: **verification and grading**. It compares code, human, and [[llm-judge|LLM-as-a-judge]] graders, traces judge research across three phases (text metrics, human preferences, and action/workspace-inspecting Agent-as-a-Judge), tackles systematic [[eval-bias|biases]] (position, verbosity, self-preference) and calibration via AutoMetrics, and closes with why simple averages hide non-determinism and when to report [[pass-at-k|pass@k]] versus [[pass-at-k|pass^k]].",
+  "why_zh": "一旦你的 Agent 任务走出“有标准答案的编程题”，走向写作、研究、客服或跨应用操作，就绕不开混合评分器和模型评委。懂评委偏见、懂怎么拿不到一百条人工标注做校准、懂 [[pass-at-k|pass@k vs. pass^k]]，能让你避免把自欺欺人的评测当成上线绿灯。",
+  "why_en": "Once an agent moves beyond crisp pass/fail code checks into writing, research, support, or UI tasks, hybrid graders and LLM judges become unavoidable. Knowing how to spot judge biases, calibrate with fewer than a hundred human labels, and pick [[pass-at-k|pass@k vs. pass^k]] prevents misleading evals from green-lighting unreliable systems.",
+  "sections": [
+    {
+      "title_zh": "为什么只靠写测试还不够？模糊任务、误判与随机性",
+      "title_en": "Why code checks alone are not enough: ambiguity, grader errors, and variance",
+      "pages": [3, 11],
+      "points_zh": [
+        "在 [[browsecomp|BrowseComp]]（比对答案）、[[swe-bench|SWE-bench]]（跑 pytest）或 [[tau-bench|τ-bench]]（查数据库）里，用确定性代码验证很爽；但像写论文、改善代码可读性或创作剧本这类开放任务，往往有多个合法解，既要看过程和质量，也要给部分分，单靠[[unit-test|单元测试]]覆盖不了。",
+        "就算有现成评分器，没校准好也会扭曲榜单：在 τ2-bench 上，Claude Opus 4.5 找到过更优解却因评分器没考虑到而被**误判为错（假阴性）**；而在 [[swe-bench|SWE-bench]] 里，部分补丁过了新增测试却弄坏了未登记的回归测试，属于**误判为对（假阳性）**。",
+        "更麻烦的是 Agent 的**非确定性**：同一道题跑 5 次得到 `❌ ✅ ❌ ❌ ✅`，单报均值（40%）看不出它是每次抛硬币还是不同题两极分化；报“至少对一次”藏住了运气与重试[[cost|成本]]；报“次次都对”又把接近成功和偶发基建故障一棍子打死。"
+      ],
+      "points_en": [
+        "Deterministic code checks work cleanly for exact facts ([[browsecomp|BrowseComp]]), pytest suites ([[swe-bench|SWE-bench]]), or database state ([[tau-bench|τ-bench]]), yet open-ended work—writing papers, improving readability, crafting scripts—has multiple valid answers, process quality, and partial credit that [[unit-test|unit tests]] miss.",
+        "Miscalibrated graders distort scores both ways: on τ2-bench, Claude Opus 4.5 found a better solution the grader failed to anticipate (**false negative**), while on [[swe-bench|SWE-bench]], patches can pass fail-to-pass tests yet break unregistered pass-to-pass checks (**false positive**).",
+        "Agents are also non-deterministic: across five trials giving `❌ ✅ ❌ ❌ ✅`, reporting only the 40% average hides whether each run is a coin flip or tasks are bimodal; \"at least once\" hides luck and retry [[cost|cost]]; and \"every time\" collapses near-misses and infra glitches toward zero."
+      ]
+    },
+    {
+      "title_zh": "三类评分器大比拼：代码、人工与模型评委",
+      "title_en": "Three grader types: code, human, and LM-as-a-Judge",
+      "pages": [12, 23],
+      "points_zh": [
+        "任何评分器都可以检查两类对象：最终[[environment|环境]]状态，或者完整[[trajectory|轨迹]]。按实现方式分成三类，各有硬伤与强项。",
+        "**代码评分器**（字符串/正则、F2P/P2P [[unit-test|单元测试]]、环境状态、静态分析、工具调用检查）便宜、快、确定、好扩展，但死板且静态——写死了什么就只查什么，测试没覆盖的问题一律默认放行。",
+        "**人工评分器**（专家盲评如覆盖 44 个职业的 GDPval、众包对战如 Chatbot Arena、真实协作评估如 Co-Gym）保真度最高、是黄金标准，但昂贵耗时、标注员之间会有分歧（需报告一致性指标），且人群和语境变化后极难精确复现。",
+        "**[[llm-judge|模型评委]]**（对照参考答案、按 [[rubric|评分细则]] 打 1–10 分、成对二选一、断言真假）兼顾代码的可扩展和人工的灵活度，但也继承了两边的麻烦：输出有随机性、存在系统性偏见，且必须和人类判断对齐。工程上常见做法是**混搭**：能用代码验的用代码，必要处上模型评委，再由人工抽检校准。"
+      ],
+      "points_en": [
+        "Every [[verifier|grader]] inspects either the final [[environment|environment]] state, the [[trajectory|trajectory]], or both, and falls into three families with distinct trade-offs.",
+        "**Code-based graders** (regex, F2P/P2P [[unit-test|unit tests]], env checks, static analysis, tool-call assertions) are cheap, fast, reliable, and scalable, but prescriptive, static, and reductive—anything left untested silently counts as a pass.",
+        "**Human graders** (anonymous crowds in Chatbot Arena, specialists across 44 occupations in GDPval, real users in Co-Gym) remain the gold standard for nuance, yet are costly, slow, subject to inter-rater disagreement, and hard to replay.",
+        "**[[llm-judge|LM-as-a-Judge]]** (reference matching, 1–10 [[rubric|rubric]] scoring, pairwise picks, assertions) scales like code while judging like a person, but inherits non-determinism, [[eval-bias|biases]], and calibration needs. Production evals combine all three: code where possible, LM judges where needed, and human spot-checks to calibrate."
+      ]
+    },
+    {
+      "title_zh": "LLM 当评委演进（上）：从文本指标到人类偏好与打分细则",
+      "title_en": "LM-as-a-Judge Phases 1–2: from NLP metrics to human preference and rubrics",
+      "pages": [24, 53],
+      "points_zh": [
+        "课程把模型评委的发展划为三阶段。**第一阶段（替代传统 NLP 指标）**：G-Eval 让 GPT-4 先写出评判步骤再按 1–5 分概率加权打分，在摘要任务上与人类的 Spearman 相关性达 0.514（但也最早发出会偏爱模型生成文本的预警）；GPTScore 用自然语言描述待评维度，按模型生成候选文本的概率打分；后续研究还发现直接给 LLM 填英语教师用的同一份问卷，排序与专家一致且更稳定，但对不自然文本更宽容。",
+        "**第二阶段（对齐人类偏好）**：先有从人类比较数据训[[reward-model|奖励模型]]再做 [[rlhf|RLHF]] 的路线——《Learning to summarize from human feedback》胜过 ROUGE 与更大监督模型，InstructGPT 把这套三步法推广到通用指令，1.3B 模型在标注员偏好上赢过了 100 倍大的 175B GPT-3。",
+        "接着 **MT-Bench + Chatbot Arena** 证明直接提示 GPT-4 当裁判就能和人类达到 80% 以上一致率（与人类互评相当），但也系统揭示了位置、冗长和自我增强三种偏见；为了不必绑死闭源大模型，**Prometheus** 在 1K 条细则、100K 条 GPT-4 反馈上微调 Llama-2-Chat-13B，在 45 条自定义 [[rubric|评分细则]] 上拿到 0.897 的人工 Pearson 相关度，追平 GPT-4（0.882），远超 GPT-3.5（0.392）。",
+        "这阶段也明确了两种常见问法：**单点打分（Pointwise）**给每个回答独立打分，**成对比较（Pairwise）**直接问“A 和 B 哪个更好”（例如向 10 岁孩子解释天空为什么是蓝的，成对比较往往比硬套绝对分数更容易判高下）；同一套偏好评委既能用于离线 [[evaluation|评测]]，也能直接当训练奖励。"
+      ],
+      "points_en": [
+        "Judge research progressed in three phases. **Phase 1 (NLP metrics)**: G-Eval prompted GPT-4 to plan evaluation steps and compute probability-weighted 1–5 scores (0.514 Spearman with humans on summarization, while flagging early self-favoritism); GPTScore scored candidate text by LM likelihood given an aspect description; and giving LLMs the exact questionnaires used by English teachers matched expert rankings stably, though LLMs were more lenient on unnatural text.",
+        "**Phase 2 (human preferences)** first learned judges via [[rlhf|RLHF]] [[reward-model|reward models]]—*Learning to Summarize from Human Feedback* beat ROUGE and larger supervised models, and InstructGPT generalized the three-step recipe so a 1.3B model beat the 100× larger 175B GPT-3 in labeler preference.",
+        "Next, **MT-Bench + Chatbot Arena** showed prompted GPT-4 agrees with humans over 80% of the time (matching human-human agreement) while exposing position, verbosity, and self-enhancement [[eval-bias|biases]]. **Prometheus** then fine-tuned Llama-2-Chat-13B on 100K GPT-4 feedbacks across 1K rubrics, achieving 0.897 Pearson correlation with humans on 45 custom [[rubric|rubrics]]—on par with GPT-4 (0.882) and far ahead of GPT-3.5 (0.392).",
+        "Rubrics also split into **pointwise** (score each answer on a scale) versus **pairwise** (pick the better of two, often sharper for open-ended prompts like explaining why the sky is blue to a 10-year-old)—and the same preference judge can score evals or supply training [[reward|rewards]]."
+      ]
+    },
+    {
+      "title_zh": "LLM 当评委演进（下）：评判动作、截图与 Agent-as-a-Judge",
+      "title_en": "LM-as-a-Judge Phase 3: judging actions, screenshots, and Agent-as-a-Judge",
+      "pages": [54, 68],
+      "points_zh": [
+        "**第三阶段（评判人类动作与真实环境）**跳出单轮聊天，问的是：模型能不能看懂 Agent 在真实界面或代码工作区里干了什么、到底算不算成功？",
+        "在真实网站没有标准答案库时，**WebVoyager** 保存导航[[screenshot|截图]]交给 GPT-4V 评审整条[[trajectory|轨迹]]和最终答案，GPT-4V 与人类达到 85.3% 一致率（κ = 0.70），整体分数（57.1%）紧贴人工（WebVoyager 真实网站成功率 59.1%，高于纯文本的 40.1%），但细分到单个网站时仍可能偏差 10 个百分点以上。",
+        "《Autonomous Evaluation of Digital Agents》用[[vlm|视觉语言模型]]读指令和轨迹截图判成败，与标准判定一致率达 74.4%–92.9%；直接拿它当 [[reward|奖励]] 还能把 [[webarena|WebArena]] Agent 相对提升 29%、iOS Agent 提升约 75%。",
+        "更进一步是 **Agent-as-a-Judge**：既然编程 Agent 产出的是整个代码工作区而非一句话，评委本身也该是个能进工作区查文件、搜代码、核对轨迹的 Agent。在包含 55 道开发任务、365 项分层需求的 DevAI 上，Agent-as-a-Judge 与人类专家一致率飙升至约 90%（普通 [[llm-judge|LLM 评委]] 仅约 70%），同时比三位专家评审节省约 97% 的时间和费用。"
+      ],
+      "points_en": [
+        "**Phase 3 (human actions)** moves beyond dialogue to ask whether an LM can judge multi-step actions and environmental effects.",
+        "On live websites with no answer key, **WebVoyager** feeds navigation [[screenshot|screenshots]] to GPT-4V to judge the [[trajectory|trajectory]] and answer, reaching 85.3% agreement with humans (κ = 0.70) and closely tracking overall scores (57.1% vs. 59.1% live-web success, well above 40.1% text-only), though per-site scores can still drift by 10+ points.",
+        "*Autonomous Evaluation of Digital Agents* uses [[vlm|VLM]] evaluators over task instructions and screenshots, reaching 74.4%–92.9% agreement with oracle checks; plugged in as a training [[reward|reward]], these evaluators boosted [[webarena|WebArena]] relative performance by 29% and lifted an iOS agent roughly 75%.",
+        "**Agent-as-a-Judge** goes one step further: because agents produce workspaces rather than chat replies, the judge itself becomes an agent that locates files, reads code, and inspects trajectories. On DevAI (55 AI-dev tasks, 365 hierarchical requirements), it reached ~90% expert agreement versus ~70% for standard [[llm-judge|LLM-as-a-Judge]] while cutting time and [[cost|cost]] by ~97% compared to a three-expert panel."
+      ]
+    },
+    {
+      "title_zh": "评委偏见与校准：别指望多测几道题就能抵消偏差",
+      "title_en": "Judge biases and calibration: why more samples do not cancel systematic skew",
+      "pages": [69, 82],
+      "points_zh": [
+        "[[eval-bias|评委偏见]]最阴险的地方在于它是**系统性同向偏移**（位置顺序、回答长度、偏好自己家族的风格），不像随机噪声那样多测几百道题就会互相抵消——样本再多，结论还是歪的。",
+        "针对**位置偏见**（成对比较时谁排前面谁占便宜，如 *LLMs Are Not Fair Evaluators* 提出的问题），常见防线是交换 A/B 顺序各评一次，只采信两遍一致的结论。",
+        "针对**长度偏见**（模型评委偏爱长篇大论，导致各模型学会靠堆废话刷榜），**Length-Controlled AlpacaEval** 在事后拟合回归模型，拆解出模型身份、指令和长度差对胜率的影响，再反推“假如长度一样谁会赢”；控长之后极难靠灌水作弊，与 Chatbot Arena 的 Spearman 相关度从 0.94 升至 0.98。",
+        "面对自家全新业务没有现成金标准怎么办？**AutoMetrics** 给出轻量校准路线：先从 48 个已有指标（MetricBank）加自动生成的 LLM 评委维度里拉出候选池，再用**不到 100 条人工标注**拟合回归挑出并加权组合，与人类评分的 Kendall 相关度比单用 [[llm-judge|LLM 评委]] 高出 33.4%，拿去当代理奖励的效果也媲美可验证奖励。"
+      ],
+      "points_en": [
+        "[[eval-bias|Judge biases]]—position order, verbosity, and self-preference—are dangerous because they lean consistently in one direction; unlike random noise, adding more test examples does not average them out.",
+        "For **position bias** (highlighted by *LLMs Are Not Fair Evaluators* when comparing two responses in sequence), swapping answer order and checking consistency guards against first-slot or last-slot favoritism.",
+        "For **length bias**, **Length-Controlled AlpacaEval** fits a regression predicting judge preference from the model, instruction, and length gap, then estimates who would win at equal length—blocking verbosity gaming and lifting Spearman correlation with Chatbot Arena from 0.94 to 0.98.",
+        "To align a judge to a brand-new task with scarce labels, **AutoMetrics** draws candidates from 48 existing metrics (MetricBank) plus auto-generated judge criteria and fits a regression on **fewer than 100 human labels**, beating standalone [[llm-judge|LLM-as-a-Judge]] by +33.4% Kendall correlation with humans and working as effectively as verifiable rewards."
+      ]
+    },
+    {
+      "title_zh": "应对非确定性：平均值会骗人，pass@k 与 pass^k 怎么选",
+      "title_en": "Handling non-determinism: pass@k versus pass^k",
+      "pages": [83, 88],
+      "points_zh": [
+        "同样是 50% 的平均成功率，两个 Agent 的实战表现可能南辕北辙：幻灯片用经典对照说明——Agent A 的 `pass@2` 高达 83%、但 `pass^2` 只有 17%（说明重试很管用，但单次跑完全靠不住）；Agent B 的 `pass@2` 和 `pass^2` 都是 50%（说明会做的题次次稳过、不会做的重试也没用）。",
+        "[[pass-at-k|pass@k]] 问的是“独立试 k 次，**至少成功一次**的概率”，适合**能重试且有验证器筛赢家**的场景：例如带测试的编程（采样 k 个补丁，留过测试那个）或信息检索与研究（找到一次对的就够）。",
+        "[[pass-at-k|pass^k]] 问的是“连跑 k 次，**每一次全部成功**的概率”，适合**每次尝试都会直接面对用户或产生不可逆外部后果**的场景：例如客服对话（每位顾客只有一次体验）、下单买东西或发邮件。",
+        "无论选哪一个指标，有一条铁律：**必须同时报告 k 和总试跑次数 n**；不写明 k 的成功率数字几乎没有意义。"
+      ],
+      "points_en": [
+        "Two agents with the exact same 50% average can behave completely differently: in the slide's example, Agent A hits 83% on `pass@2` but 17% on `pass^2` (retrying helps hugely, yet no single run is dependable), whereas Agent B scores 50% on both `pass@2` and `pass^2` (retrying does not help, yet whatever it solves, it solves consistently).",
+        "Use [[pass-at-k|pass@k]] (probability at least 1 of k independent attempts succeeds) when you can retry and a [[verifier|check]] picks the winner—such as coding with tests or research/search where one valid hit suffices.",
+        "Use [[pass-at-k|pass^k]] (fraction of k-trial combinations where every attempt succeeds) when every run touches a user or mutates the real world—such as customer service, purchases, or sending emails.",
+        "Whichever metric you pick, always report both k and total trials n; without k, the headline number cannot be interpreted."
+      ]
+    }
+  ],
+  "key_terms": [
+    "llm-judge",
+    "eval-bias",
+    "pass-at-k",
+    "rubric",
+    "verifier",
+    "evaluation",
+    "unit-test",
+    "rlhf",
+    "reward-model",
+    "trajectory"
+  ],
+  "check_zh": [
+    "代码、人工和 LLM-as-a-Judge 三类评分器各自最致命的短板是什么？如果要评估一个企业文档问答或编程助手，你会怎么把它们组合起来？",
+    "为什么说“多跑几百道测试题”无法解决 LLM 评委的位置偏见和长度偏见？课程介绍了哪些针对性的修正或校准手段？",
+    "假设两个 Agent 的平均通过率都是 50%，什么时候该看 pass@k，什么时候必须死盯 pass^k？各举一个真实产品场景。"
+  ],
+  "check_en": [
+    "What is the biggest weakness of code, human, and LLM-as-a-Judge graders respectively, and how would you combine them for a real agent product?",
+    "Why does adding more test examples fail to cancel position or length bias in an LLM judge, and what methods from this lecture fix or calibrate it?",
+    "Given two agents that both average 50% success, when should you care about pass@k versus pass^k? Give a concrete product example for each."
+  ],
+  "watch_zh": "第 13–23 页（三类评分器能力对照与组合思路）、第 52 页（单点 vs. 成对打分直观案例）、第 64–68 页（Agent-as-a-Judge 为什么把专家一致率从 70% 拉到 90%）、第 75–82 页（控长回归与 AutoMetrics 少样本校准）以及第 87–88 页（50% 均值的两个 Agent 对比和 pass@k / pass^k 选型）最值得暂停细看。（注：官方 PDF 第 73–74 页存在复用前页内容的排版小瑕疵，看位置偏见部分请以视频讲解为准。）",
+  "watch_en": "Pause closely on pages 13–23 (the three grader families and hybrid setups), page 52 (pointwise vs. pairwise example), pages 64–68 (how Agent-as-a-Judge lifts expert agreement from ~70% to ~90%), pages 75–82 (length-controlled regression and AutoMetrics calibration), and pages 87–88 (the 50%-average contrast and pass@k vs. pass^k guide). Note: pages 73–74 of the slide PDF appear to duplicate the DevAI cards, so follow the video audio for the position-bias study."
+}

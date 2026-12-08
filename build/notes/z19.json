@@ -1,0 +1,173 @@
+{
+  "code": "z19",
+  "tldr_zh": "从“你问一句它答一句”的被动助手，走向“读懂处境、主动递工具”的 [[proactive-agent|主动式 Agent]]，正成为 2026 年个人智能体的核心浪潮。这节课用“感知（常驻循环）→ 建模（通用用户模型 GUM）→ 预测（下一步动作预测 LongNAP）→ 行动与评测（决策阈值与双智能体案例 Coco）”四步框架，讲清主动智能体如何判断什么时候该开口、如何衡量帮得对不对，以及更大上下文背后的隐私代价与本地算力出路。",
+  "tldr_en": "Moving from assistants that wait for prompts to [[proactive-agent|proactive agents]] that anticipate what you need is a defining wave of 2026 personal AI. Organized around a four-stage loop—Perceive (always-on architecture), Model (General User Models like GUM), Predict (Next Action Prediction via LongNAP), and Act/Evaluate (expected-utility gating and the dual-agent Coco case study)—this lecture explains how proactive agents decide when to chime in, how to measure timing and usefulness, and how local compute addresses the privacy trade-offs.",
+  "why_zh": "做个人效率或常驻型 Agent 产品时，最容易踩的坑是“太吵被用户关掉”或“太安静形同虚设”。这节课给出的期望效用打断公式、主动性四维评测框架（时机、边界、相关性、结果）以及隐私对照清单，能直接用来设计产品的触发门槛和权限边界。",
+  "why_en": "The easiest way to sink a personal or always-on agent product is being so noisy that users mute it—or so quiet that it feels useless. The expected-utility interrupt rule, four-part proactivity evaluation framework (timing, boundaries, relevance, outcome), and privacy mitigation matrix in this lecture translate straight into product triggers and permission design.",
+  "sections": [
+    {
+      "title_zh": "为什么现在迎来主动式智能体，以及五十年人机交互渊源",
+      "title_en": "Why proactive agents now, and 50 years of HCI roots",
+      "pages": [
+        3,
+        13
+      ],
+      "points_zh": [
+        "幻灯片一开场就列出了 2026 年集中涌现的个人与[[proactive-agent|主动式 Agent]]产品潮（从 1 月开源的 OpenClaw 到 Perplexity Computer、Gemini Spark、Siri AI、Grok Bot、Muse、OpenAI dots、Claude Duet 等）。之所以此刻水到渠成，是因为五个条件齐备：意图理解更准、能跑[[long-horizon|长程任务]]、后台运行更便宜、能借 [[mcp|MCP]] 接通邮件/日历/文件，且[[memory|记忆]]能跨会话延续。",
+        "被动智能体像随叫随到的服务员，必须由你把需求讲透才动手；主动智能体则像了解你习惯的资深搭档，能补全没说出口的目标与偏好，降低反复写提示词的负担，并像 ChatGPT Pulse（2025）那样异步干活。",
+        "这一想法在[[human-agent|人机交互]]领域已有半个世纪积累：1970 年代的“良好调节器定理”（要管好一个系统，自己内部必须存有它的模型）与 Finin 的 GUMS，1980 年代刻画专家操作流程的 GOMS/KLM，以及 1990 年代按置信度决定建议还是代劳的界面代理。",
+        "最具奠基意义的是 Horvitz（1999）的混合主动系统（Mixed-Initiative）：用概率 $p(G|E)$ 估算当前证据下用户真有该目标的可能性，并总结了 12 条设计准则——包括权衡收益/代价与不确定性、尊重用户注意力与时机、尽量降低猜错的打扰成本、支持随时唤起和叫停，以及通过观察持续学习。"
+      ],
+      "points_en": [
+        "The slides open with a wave of 2026 personal [[proactive-agent|proactive agents]] (OpenClaw, Perplexity Computer, Gemini Spark, Siri AI, Grok Bot, Muse, OpenAI dots, Claude Duet). Five shifts unlocked this moment: sharper intent understanding, viable [[long-horizon|long-horizon]] execution, cheaper background runs, [[mcp|MCP]] access to email/calendar/files, and cross-session [[memory|memory]].",
+        "A reactive agent waits for every detail like a cashier taking an order, while a proactive agent fills in unstated context and preferences like a seasoned partner—lowering prompting burden and working asynchronously (as in ChatGPT Pulse, 2025).",
+        "The intellectual lineage spans five decades of [[human-agent|human-agent interaction]]: the 1970s Good Regulator theorem and Finin's GUMS user modeling, 1980s GOMS/KLM models of expert behavior, and 1990s interface agents that acted or suggested based on confidence.",
+        "Horvitz's (1999) mixed-initiative framework remains the blueprint: estimate $p(G|E)$—how likely a user goal is given evidence—and follow 12 principles balancing value-added automation, attention and timing, low cost of bad guesses, easy invocation/termination, dialogue to clear up uncertainty, and learning by observing."
+      ]
+    },
+    {
+      "title_zh": "“感知—建模—预测—行动”常驻循环与系统架构",
+      "title_en": "Perceive–Model–Predict–Act and always-on architectures",
+      "pages": [
+        14,
+        20
+      ],
+      "points_zh": [
+        "[[proactive-agent|主动式 Agent]] 运转在四步闭环上：感知（持续观察交互与日常电脑使用）→ 建模（推断偏好、知识、目标和习惯等潜在结构）→ 预测（预判用户下一步要做什么或需要什么）→ 行动（决定要不要帮、何时帮、怎么帮）。",
+        "落到工程模块上，除了常规的[[planning|规划]]、工具与跨会话[[memory|记忆]]之外，还多了三个被动代理少见的部件：唤醒它的触发器（事件或定时器）、决定是否开口的“打断闸门”（Interrupt gate），以及用采纳/拒绝不断校准模型的反馈回路。",
+        "幻灯片剖析了两种常驻架构。一是开源的 OpenClaw：手机聊天软件（Telegram、WhatsApp、iMessage）连到家里一台 24 小时开机的 Mac mini 网关，本地读写文件、操控应用，再按需调用云端 API；内部用 Instructions、[[skills|技能]]、[[mcp|MCP]] 插件和定时 Automations 组织任务。",
+        "二是 Anthropic（2026）的常驻智能体循环：围绕事件收件箱、定时器、记忆、[[permission|权限]]与发件箱不断转动——每次唤醒执行都很短暂，但整套 [[agent-loop|Agent 循环]]永不停歇。"
+      ],
+      "points_en": [
+        "A [[proactive-agent|proactive agent]] runs a four-stage loop: Perceive (continuously observe everyday computer use), Model (infer latent preferences, goals, and habits), Predict (anticipate next actions and needs), and Act (decide whether, when, and how to help).",
+        "Architecturally, beyond core [[planning|planning]], tools, and cross-session [[memory|memory]], proactive systems add three crucial pieces: triggers (events or schedules that wake the agent), an interrupt gate deciding when to chime in, and a feedback loop that updates from accepted or dismissed suggestions.",
+        "Two concrete designs illustrate how this runs in practice. OpenClaw pairs phone messaging apps (Telegram, WhatsApp, iMessage) with an always-on home Mac mini gateway that touches local files and apps while calling cloud APIs, structured via instructions, [[skills|skills]], [[mcp|MCP]] plugins, and scheduled automations.",
+        "Anthropic's Always-On Agent (2026) wires an event inbox, timers, memory, [[permission|permissions]], and an outbox into a continuous [[agent-loop|agent loop]] where each wake-up is brief, yet the cycle never stops."
+      ]
+    },
+    {
+      "title_zh": "建模用户：通用用户模型 GUM 与决策助手 GUMBO",
+      "title_en": "Modeling the user: GUM and expected-utility gating in GUMBO",
+      "pages": [
+        21,
+        29
+      ],
+      "points_zh": [
+        "对比三种常驻设计（OpenClaw、Anthropic 与 [[user-model-gum|通用用户模型 GUM]]），关键差异在“怎么醒、怎么记、怎么干”：前两者多由消息、事件或定时器触发并把记忆写进 Markdown/记忆文件，而 GUM 盯着用户在屏幕上的日常操作，提炼出一组带置信度的用户命题（类似给模型补上[[theory-of-mind|用户建模]]能力）。",
+        "[[user-model-gum|GUM]]（Shaikh 等，UIST 2025）的每一步都由大语言模型驱动：先观察并审计（详尽转写[[screenshot|截图]]，同时按情境完整性做[[privacy|隐私]]审查，避开银行流水等敏感信息）→ 检索相近旧命题 → 提出新命题 → 修订（跳过、合并或更新）。例如看到别人发消息催讲稿，就能推断出“在拖延做演讲幻灯片”。",
+        "搭建在 GUM 之上的主动助手 GUMBO 用决策论来决定“该不该插嘴”：比较“打断的期望效用” $EU_{\\text{interrupt}} = P_\\tau \\cdot B + (1 - P_\\tau)(-C_{FP})$ 与“不打断的期望效用” $EU_{\\neg\\text{interrupt}} = P_\\tau(-C_{FN})$ ，只有前者大于后者才弹出建议。",
+        "公式背后是非常直观的生活权衡：哪怕建议本身很有用（收益 $B$ 高），如果把握不够大（置信度 $P_\\tau$ 低）且乱打扰的烦人代价 $C_{FP}$ 很高，助手就应该闭嘴；反之，如果错过帮助的代价 $C_{FN}$ 很大且把握够高，就值得主动递上草稿。"
+      ],
+      "points_en": [
+        "Comparing three always-on designs—OpenClaw, Anthropic, and the [[user-model-gum|General User Model (GUM)]]—highlights how they wake, remember, and act: whereas the first two wake on messages/events and store Markdown or memory files, GUM watches screen activity to maintain confidence-scored propositions about the user, giving the system a [[theory-of-mind|user model]].",
+        "Each step of [[user-model-gum|GUM]] (Shaikh et al., UIST 2025) is driven by an LLM: observe and audit (transcribe [[screenshot|screenshots]] in detail while running a contextual-integrity [[privacy|privacy]] check to avoid sensitive data like bank balances), retrieve related propositions, propose new ones, and revise by skipping, merging, or updating.",
+        "GUMBO, a proactive assistant built atop GUM, decides whether to speak up using expected utility: it interrupts only when $EU_{\\text{interrupt}} = P_\\tau \\cdot B + (1 - P_\\tau)(-C_{FP})$ beats $EU_{\\neg\\text{interrupt}} = P_\\tau(-C_{FN})$.",
+        "The math captures an everyday intuition: even a high-benefit suggestion ($B$) should stay quiet if confidence ($P_\\tau$) is low and false-alarm annoyance ($C_{FP}$) is high, whereas high confidence paired with a steep cost of missing a helpful moment ($C_{FN}$) justifies chiming in."
+      ]
+    },
+    {
+      "title_zh": "预测下一步：Next Action Prediction 与 LongNAP",
+      "title_en": "Predicting what comes next: NAP and LongNAP",
+      "pages": [
+        30,
+        38
+      ],
+      "points_zh": [
+        "有了用户观察之后，下一步是预测未来：下一步动作预测（NAP）把电脑操作看成一条连续的[[event-stream|事件流]] $\\mathcal{E} = \\{e_1, e_2, \\dots, e_T\\}$ ，让 [[vlm|视觉语言模型]] 策略根据过去一段上下文窗口 $\\mathcal{E}_{t-k:t}$ 去预测接下来的若干动作 $\\mathcal{E}_{t+1:t+h}$ 。",
+        "为支撑大规模训练，研究团队构建了 NAPsack 数据集，汇集了 1,800 小时的真实屏幕使用记录、190 万张[[screenshot|截图]]以及 36 万条带标注的用户操作。",
+        "升级版 LongNAP 进一步引入长程检索：先根据眼前上下文从更早历史里召回相关片段（类似[[retriever|检索器]]），再结合检索结果做推理和预测；更妙的是它的训练信号几乎免费——只需“静静看着等几秒”，用户真实发生的下一个动作就是天然奖励，不用处处雇人标注。",
+        "实验显示 LongNAP 相比基线提升了 39.4%，并且它会大范围检索过去的历史来判断习惯；幻灯片也指出，不同用户的可预测性差异很大——做问卷、整理邮箱或规律翻看房源详情这类习惯性强的流程，模型往往预测得格外准。"
+      ],
+      "points_en": [
+        "Next Action Prediction (NAP) models [[computer-use|computer use]] as an [[event-stream|event stream]] $\\mathcal{E} = \\{e_1, \\dots, e_T\\}$, training a [[vlm|VLM]] policy to forecast upcoming actions $\\mathcal{E}_{t+1:t+h}$ from a recent history window $\\mathcal{E}_{t-k:t}$.",
+        "To train at scale, NAPsack collected 1,800 hours of real screen usage, 1.9M [[screenshot|screenshots]], and 360K annotated actions.",
+        "LongNAP extends this over long histories by first retrieving relevant past episodes via a [[retriever|retriever]], reasoning over them, and predicting upcoming actions—with a clever supervision twist: the system earns reward simply by watching and waiting for what the user actually does next.",
+        "LongNAP outperformed baselines by 39.4%, drawing heavily on retrieved history; the slides also note that predictability varies across people, with habitual routines like filling surveys, triaging email, or methodically browsing home listings being far easier to anticipate."
+      ]
+    },
+    {
+      "title_zh": "行动与评测：什么时候插话、怎么给主动性打分",
+      "title_en": "Acting and evaluating proactivity: timing versus relevance",
+      "pages": [
+        39,
+        45
+      ],
+      "points_zh": [
+        "评测[[proactive-agent|主动式 Agent]]比测问答复杂得多，幻灯片将其拆成四个维度：时机（何时开口、何时保持安静）、边界（什么绝对不该提，守住情境隐私）、相关性（提的内容贴不贴合当下）以及结果（任务是否完成、用户是否满意）。",
+        "数学上可以把目标写成最大化用户期望接受率 $\\max_\\theta \\mathbb{E}[R_t]$ ：模型在时刻 $t$ 给出候选任务（也可以选择“什么都不做”），再根据用户当下到底需不需要帮助得到接受或拒绝的反馈。",
+        "为了不必每次都靠真人坐着打分，研究用[[synthetic-data|合成数据]]加人工采纳/拒绝标注训练了一个[[reward-model|奖励模型]]：它学着模仿人类判断达到了 91.8% 的 F1，之后就能在 ProactiveBench 上自动给任意主动代理打分。",
+        "另一条[[evaluation|评测]]思路把主动帮助明确拆成两个子问题分别考核：一是“什么时候帮”（二分类决定 $B_t \\in \\{0, 1\\}$ ，用准确率、精确率、召回率衡量），二是“怎么帮”（生成贴合语境的内容 $C_t$ ，用意图准确率和语义相似度衡量），避免两个能力混在一起看不清短板。"
+      ],
+      "points_en": [
+        "Evaluating [[proactive-agent|proactivity]] spans four dimensions: Timing (when to chime in vs. stay silent), Boundaries (what not to suggest under contextual integrity), Relevance (whether the suggestion fits the moment), and Outcome (task completion and user preference).",
+        "Formally, the agent aims to maximize expected user acceptance $\\max_\\theta \\mathbb{E}[R_t]$, where each step's prediction $P_t$ can also be “do nothing” when no help is needed.",
+        "To automate [[evaluation|evaluation]] on ProactiveBench, researchers used [[synthetic-data|synthetic data]] and human accept/reject labels to train a [[reward-model|reward model]] that matched human judgment at 91.8% F1, enabling automated scoring of any proactive agent.",
+        "Another evaluation decomposition scores Timing ($B_t \\in \\{0, 1\\}$, measured by accuracy, precision, and recall) separately from Relevance/How to assist ($C_t$, measured by intention accuracy and semantic similarity), making it clear whether an agent fails at reading the room or at drafting useful help."
+      ]
+    },
+    {
+      "title_zh": "实战案例 Coco：双智能体架构与持续个性化",
+      "title_en": "Case study Coco: dual-agent design and deep personalization",
+      "pages": [
+        46,
+        50
+      ],
+      "points_zh": [
+        "为了把主动助手落到本地真实设备上，讲者展示了 Coco（《Deep Personalization: Continuous Context Observation for Local Proactive Agents》）的双智能体设计（类似 [[sub-agent|主控-执行者]] 分工的 [[multi-agent|多智能体系统]]）：一个常驻后台的“观察者智能体”专心学习什么时候该出手，另一个“执行者智能体”只在被触发时按需干活。",
+        "观察者靠两类信号持续越用越懂你。第一类是用户显式反应：点赞/点踩、采纳或划掉建议、对建议提示词做的二次修改，以及用户主动呼叫 Coco——对应“需要/不需要帮助”与“触发/未触发提示”的 2×2 四象限（命中、误报、漏报与正确沉默）。",
+        "第二类信号来自工作流启发式分析：即使你不点反馈，系统也能从操作轨迹里看出卡壳迹象，比如反复执行同一串重复操作或停滞不前，从而推断此处可能需要帮助。",
+        "在为期 1 周、$N = 10$ 位参与者的用户研究中，经过持续个性化学习后，Coco 衡量主动时机恰当性的宏平均 F1 代理指标提升了 2.59 倍（从学习前的 0.199 跃升到学习后的 0.515），证明“把时机留给本地个性化慢慢磨”比一刀切的固定规则有效得多。"
+      ],
+      "points_en": [
+        "To bring proactivity onto real personal machines, the Coco case study (“Deep Personalization”) uses a dual-agent split—a [[multi-agent|two-agent]] architecture akin to [[sub-agent|observer and worker]]: an always-on observer agent learns when to trigger help, while an execution agent wakes up only on demand.",
+        "The observer learns from two signals. First, explicit user reactions—thumbs up/down, engaging or dismissing, editing the suggested prompt, or calling Coco directly—which fill out the 2×2 confusion matrix of true hits, false alarms, missed needs, and rightful silence.",
+        "Second, workflow heuristics that read signs of struggle directly from behavior, such as repeating the same operation over and over or getting stuck.",
+        "In a 1-week user study ($N = 10$), deep personalization boosted Coco's macro-averaged F1 proxy for timing appropriateness by 2.59× (from 0.199 before to 0.515 after), showing how much [[ux-agent|proactive UX]] gains from adapting to an individual user."
+      ]
+    },
+    {
+      "title_zh": "隐私代价、本地算力与悬而未决的问题",
+      "title_en": "Privacy trade-offs, local compute, and open questions",
+      "pages": [
+        51,
+        58
+      ],
+      "points_zh": [
+        "主动助手的根本矛盾一句话就能讲清：上下文越多，帮得越准，暴露面也越大——难怪受访者直言“要不是认识并信任你，我绝不会装这东西”。幻灯片逐一列出了六大[[privacy|隐私]]隐患及对应解法：情境隐私配情境完整性检查、常驻观察配最小化本地采集、旁观者数据（别人的聊天和邮件）配第三方脱敏、敏感推断（健康/财务）配显式选择加入、擅自外发配分享前确认、[[prompt-injection|提示词注入]]配[[context-isolation|不可信内容隔离]]。",
+        "把观察和学习搬到本地硬件，是同时保住隐私与体验的现实出路：幻灯片展示在 DGX Spark 上本地运行 [[qwen|Qwen]] 3.5-35B-A3B-FP8，首字延迟（TTFT）为 2.8 秒、总延迟 7.5 秒，已满足 Coco 的实时交互要求；而且同一块本地 [[gpu|GPU]] 既能跑观察者[[inference|推理]]，又能持续根据用户反馈做在线微调。",
+        "课程尾声留下了一组值得整个领域继续深思的开放问题：究竟什么时候打断最恰当？怎么判断帮忙真的产生了价值？哪些记忆该留、该忘或绝不该碰？常驻运行的[[cost|成本]]谁负担得起？",
+        "最后两个问题直指[[trust|信任]]与伦理核心：其一，“这究竟是谁的智能体？”如果平台提供的助手暗含拉高停留或促成消费的商业动机，用户还敢放权吗？其二，“旁观者效应”——装软件的是你一个人，但你屏幕、聊天和日历里的同事与亲友也在不知情的情况下被一并观察了。"
+      ],
+      "points_en": [
+        "Proactive assistants face an unavoidable tension: richer context brings better help and wider exposure—prompting one user to say they would never install such a tool without knowing and trusting its maker. The slides pair six [[privacy|privacy]] risks with mitigations: contextual privacy → contextual integrity checks; always-on capture → minimal local capture; bystander data → third-party redaction; sensitive health/finance inference → opt-in only; unprompted sharing → confirm before sending; and [[prompt-injection|prompt injection]] → [[context-isolation|untrusted-content isolation]].",
+        "On-device compute makes private continuous observation practical: running [[qwen|Qwen]]3.5-35B-A3B-FP8 locally on DGX Spark achieved a 2.8s TTFT and 7.5s total latency, meeting Coco's real-time bar—and a single local [[gpu|GPU]] can both run observer [[inference|inference]] and keep training it on user feedback.",
+        "The course wraps up with open questions for the field: pinpointing the right moment to interrupt, measuring whether help was genuinely useful, deciding what memory to keep, forget, or never touch, acting safely, and keeping always-on [[cost|costs]] affordable.",
+        "Two deeper [[trust|trust]] questions stand out: “Whose agent is it?” (a platform's agent may optimize for engagement or purchases rather than the user's interest), and the bystander effect—the people appearing in your chats, calendar, and screen are being observed too without having consented."
+      ]
+    }
+  ],
+  "key_terms": [
+    "proactive-agent",
+    "user-model-gum",
+    "theory-of-mind",
+    "human-agent",
+    "memory",
+    "privacy",
+    "screenshot",
+    "vlm",
+    "reward-model",
+    "ux-agent"
+  ],
+  "check_zh": [
+    "结合 GUMBO 的期望效用公式，解释为什么一个“明明猜中后收益很高”的主动建议，在某些情况下依然应该选择保持沉默？",
+    "LongNAP 为什么说自己只需“看着并等待”就能拿到训练奖励？这种信号为什么在习惯性强的用户身上效果最好，又在什么场景下会失效？",
+    "如果你要设计一款面向团队办公的常驻主动助手，针对“旁观者数据”和“这究竟是谁的智能体”这两个风险，你会提出哪两条具体的产品或架构约束？"
+  ],
+  "check_en": [
+    "Using GUMBO's expected-utility formula, explain why a proactive suggestion with a large potential benefit should still stay silent in certain situations.",
+    "Why does LongNAP say it gets reward just by “watching and waiting”? Why does that work best for habitual users, and where would it break down?",
+    "If you were designing an always-on workplace proactive assistant, what two concrete product or architectural guardrails would you put in place for bystander data and misaligned platform incentives?"
+  ],
+  "watch_zh": "建议重点暂停在第 12–13 页（Horvitz 混合主动 12 准则）、第 25–27 页（GUM 流水线与 GUMBO 的期望效用打断公式）、第 47–50 页（Coco 双智能体架构与 1 周用户研究数据）以及第 53–56 页（六类隐私隐患对照表与本地 GPU 实测延迟）。第 9–11 页的早期历史回顾和第 34–38 页的样例图可以跟着讲解快速过一遍。",
+  "watch_en": "Pause on pages 12–13 (Horvitz's 12 mixed-initiative principles), 25–27 (the GUM pipeline and GUMBO's expected-utility interrupt condition), 47–50 (Coco's dual-agent design and 1-week user study), and 53–56 (the six privacy risks/mitigations and local GPU latency numbers). Skim pages 9–11 for the historical context and pages 34–38 once the LongNAP retrieval-plus-wait loop clicks."
+}

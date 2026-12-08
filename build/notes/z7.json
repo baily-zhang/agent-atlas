@@ -1,0 +1,191 @@
+{
+  "code": "z7",
+  "tldr_zh": "长周期、跨会话的 Agent 没有记忆就会反复“失忆”，既记不住你的偏好，也留不下干活学到的套路。这节课先按认知架构把记忆分成工作、情景、语义、程序四类，再拆解底层存储与四种经典记忆架构（经验技能库、分层记忆、反思整合、后台维护），最后用四个演进式基准讲清怎么评测记忆，以及遗忘、隐私投毒与过度个性化等悬而未决的难题。",
+  "tldr_en": "Without memory, multi-session agents keep losing your preferences, past progress, and hard-won procedures. This lecture classifies memory into four cognitive types (working, episodic, semantic, procedural), walks through storage backends and four architectural patterns (skill libraries, tiered hierarchies, reflective consolidation, and active maintenance), reviews four progressively harder memory benchmarks, and closes with open challenges around forgetting, security/privacy, and over-personalization.",
+  "why_zh": "只要你做的是能长期陪伴用户的助手，或者跨天跑任务的 Agent，迟早要面对“存什么、放哪、怎么更新、怎么防止记错或泄密”。这节课把记忆系统从架构选型到评测避坑一次讲透。",
+  "why_en": "Anyone building a long-lived personal assistant or a multi-day task agent eventually has to decide what to save, where to store it, how to resolve contradictions, and how to prevent leaks or stale facts. This lecture gives a complete map from architecture choices to benchmark traps.",
+  "sections": [
+    {
+      "title_zh": "为什么跨会话 Agent 离不开记忆",
+      "title_en": "Why Multi-Session Agents Need Memory",
+      "pages": [
+        3,
+        13
+      ],
+      "points_zh": [
+        "缺乏[[memory|记忆]]的 [[agent|智能体]]会遭遇三种典型的“失忆症”：一是流程失忆，每次都要你重新教一遍怎么做；二是知识失忆，跨会话就忘了你的偏好、规则和关键事实；三是进度失忆，对话变长后连自己干过什么、最初的目标是什么都忘了。",
+        "补上记忆之后，Agent 才能解锁三项核心体验：记住个人习惯的个性化服务、在一次任务里学会本事下次直接复用的经验迁移，以及隔几天回来还能一句“接着写上次那份提案”无缝续接的跨会话状态保持。",
+        "换句话说，上节课的[[context-management|上下文管理]]主要解决“单次长会话别撑爆”，而记忆架构解决的是让 [[long-horizon|长程任务]]在多轮、多天甚至多个项目之间积累复利。"
+      ],
+      "points_en": [
+        "An [[agent|agent]] without [[memory|memory]] suffers three recurring failures: losing procedures (forcing you to reteach tasks every time), losing knowledge (forgetting rules and preferences between sessions), and losing progress (forgetting earlier goals and completed actions as a session stretches on).",
+        "Adding memory unlocks personalization around user preferences, cross-session learning from experience, and statefulness so you can pick up an unfinished proposal days later without re-explaining everything.",
+        "Put simply, [[context-management|context management]] keeps a single session from overflowing, while memory architectures let [[long-horizon|long-horizon]] agents compound knowledge across sessions."
+      ]
+    },
+    {
+      "title_zh": "四种记忆类型与参数化 vs. 上下文记忆",
+      "title_en": "Four Types of Memory and Parametric vs. Contextual Storage",
+      "pages": [
+        14,
+        22
+      ],
+      "points_zh": [
+        "借用 CoALA（语言智能体认知架构）的分类，Agent 记忆像人的大脑一样分为四块：工作记忆就是当前的[[context-window|上下文窗口]]，装满眼下正在处理的[[observation|观察]]、目标、用户输入和内部推理。",
+        "情景记忆（Episodic Memory）保存过去行为的原始记录，也就是历史[[trajectory|轨迹]]或完整对话日志，好比一本按时间记的日记；语义记忆（Semantic Memory）提炼出关于世界和用户的事实与偏好，是大众谈“聊天机器人记忆”时最常想到的部分。",
+        "程序记忆（Procedural Memory）则是“怎么把事办成”的操作规则与[[skills|技能（Skills）]]——它作用在工作记忆上，决定 Agent 面对局面时该采取什么行动套路。",
+        "按存放位置还能分成两路：参数化记忆刻在模型权重里（靠[[pretraining|预训练]]和[[sft|微调]]写入语义知识和指令遵循能力，但不适合直接存情景日记）；上下文记忆则存在外部，由上下文管理器按需检出塞进提示词，语义、程序、情景三类都能覆盖。"
+      ],
+      "points_en": [
+        "Drawing on the CoALA cognitive architecture, agent memory splits into four types. Working memory is the active [[context-window|context window]] holding current [[observation|observations]], goals, user messages, and reasoning.",
+        "Episodic memory keeps raw logs of past behavior—prior conversations or full [[trajectory|trajectories]]—like a chronological diary, whereas semantic memory stores distilled facts about the world and user preferences.",
+        "Procedural memory encodes how to get things done: reusable rules and [[skills|skills]] applied to working memory to steer the agent's actions.",
+        "Orthogonally, memory can live in model weights (parametric, updated via [[pretraining|pre-training]] or [[sft|fine-tuning]], covering semantic knowledge and instruction-following but not raw episodes) or outside the weights and pulled into context on demand (contextual, supporting semantic, procedural, and episodic recall alike)."
+      ]
+    },
+    {
+      "title_zh": "记忆系统的三个基本问题与三大存储底座",
+      "title_en": "What, When, and How: Three Storage Backends for Memory",
+      "pages": [
+        23,
+        28
+      ],
+      "points_zh": [
+        "设计任何记忆系统都要先拍板三个问题：存什么（具体/通用事实、操作流程还是对话进度）、何时触发存取（由 Agent 调工具按需触发、后台定时任务还是事件驱动），以及用什么底座来存和查。",
+        "第一种底座是文件系统：每条记忆就是一个文件，目录天然自带层级结构，Agent 直接用 grep、ls 等 [[cli|命令行工具]]就能翻找和管理自己的记忆。",
+        "第二种底座是数据库，直接衔接 [[rag|RAG]] 技术栈：用[[embedding|向量嵌入]]建向量库做语义检索，用 SQLite 按时间或标签过滤元数据，用 BM25（[[hybrid-search|混合检索]]的关键词一侧）做精确字面匹配。",
+        "第三种底座是知识图谱（幻灯片举了 Zep 为例），通过实体与关系网络来组织随时间变化的事实；不过这页以架构图为主，细节需配合课程视频理解。"
+      ],
+      "points_en": [
+        "Every memory system answers three design questions: what gets stored (facts, procedures, progress), when reads and writes happen (agent-invoked tools, background workers, or event triggers), and how data is stored and retrieved.",
+        "The first storage backend is a plain filesystem: each memory is a file organized in folders, letting the agent manage and search its own records with standard [[cli|CLI]] tools like grep and ls.",
+        "The second backend is a database stack echoing [[rag|RAG]]: vector indexes via [[embedding|embeddings]] for semantic lookup, SQLite for structured metadata queries, and BM25 (the lexical side of [[hybrid-search|hybrid search]]) for exact term matching.",
+        "The third backend uses knowledge graphs (such as Zep) to represent linked entities and relationships over time; the slide is diagram-based, so watch the video for walkthrough details."
+      ]
+    },
+    {
+      "title_zh": "架构模式一：从经验中学习程序与技能库",
+      "title_en": "Pattern 1: Learning Procedures from Experience and Skill Libraries",
+      "pages": [
+        29,
+        41
+      ],
+      "points_zh": [
+        "课程把主流记忆架构归纳为四种模式：从经验学流程、分层记忆体系、反思整合，以及主动记忆维护。第一种聚焦程序记忆，让 Agent 把以前走通的套路攒成可复用的本领。",
+        "Voyager 技能库是经典代表：在游戏环境里把成功的代码技能存入库中以便后续检索复用。幻灯片提到，靠着技能库，Voyager 在 102 轮提示迭代内就造出了钻石工具，而去掉技能库后从未成功过。",
+        "AWM（Agent Workflow Memory）则从过往成功轨迹里归纳出通用的[[workflow|工作流]]，解题时直接写进[[system-prompt|系统提示词]]里当攻略，这和 [[reasoningbank|ReasoningBank]] 提炼经验记忆的方向一脉相承。",
+        "面向通用用户的产品如今更常用可读可改的[[skills|技能文件]]。但幻灯片也点出关键局限：当外部[[environment|环境]]动态变化时，写死的程序记忆容易过时失灵，因此现实中的技能文件往往需要持续更新。"
+      ],
+      "points_en": [
+        "The lecture groups memory architectures into four patterns: procedural learning from experience, tiered hierarchies, reflective consolidation, and memory maintenance. The first pattern focuses on turning past wins into reusable procedural memory.",
+        "In Voyager, a growing skill library stores verified executable skills for later retrieval; the slide notes that with the skill library Voyager crafted diamond tools in 102 prompt iterations, whereas without it the agent never succeeded.",
+        "Agent Workflow Memory (AWM) induces reusable [[workflow|workflows]] from past trajectories and injects them into the [[system-prompt|system prompt]] as guidance—a close cousin of [[reasoningbank|experience memory]] approaches.",
+        "General-purpose user-facing agents typically rely on editable [[skills|skill files]]. A key caveat is brittleness: procedural stores can break when the [[environment|environment]] shifts dynamically, so skills must be maintainable over time."
+      ]
+    },
+    {
+      "title_zh": "架构模式二与三：分层记忆与反思式整合",
+      "title_en": "Patterns 2 & 3: Tiered Hierarchies and Reflective Consolidation",
+      "pages": [
+        42,
+        56
+      ],
+      "points_zh": [
+        "模式二“分层记忆”借鉴操作系统的内存与硬盘分级管理，代表作是 [[memgpt|MemGPT]]。核心创意是把记忆管理的权力交还给 [[llm|大语言模型]]自己，给它配上专门的[[tool-use|记忆工具]]来读写和检索。",
+        "具体做法很清晰：当前工作上下文配有写入和替换工具；近期对话按先进先出（FIFO）存进召回库，支持按字符串或日期搜索；海量长期资料放进基于向量数据库的归档库供语义搜索，而已经在上下文里的工作记忆自然不需要再搜。幻灯片还展示了按短期、中期、长期人物画像分层的记忆结构。",
+        "模式三“反思式整合”不把零碎经历原封不动地堆进记忆库，而是先让模型对近期记录做总结与提炼，再把更高层次的洞察存下来（类似阅读材料中 Generative Agents 的反思机制，相当于给零散日记写月度复盘）。",
+        "第 47–56 页包含大量实验结果图与架构示意图，文字很少；看视频时留意讲者如何对比不同分层方案，以及反思步骤怎样减少噪声记忆。"
+      ],
+      "points_en": [
+        "Pattern 2 organizes memory into tiers modeled after an operating system's RAM and disk, exemplified by [[memgpt|MemGPT]]. Its core move is handing memory control to the [[llm|LLM]] itself through dedicated [[tool-use|memory tools]].",
+        "In MemGPT, the agent edits its working context with write/replace tools, searches FIFO recall storage by string or date, and queries vector-backed archival storage—while skipping search on working memory since it is already in context. Related designs also split persona memory into short-, medium-, and long-term tiers.",
+        "Pattern 3, reflective consolidation, pauses to synthesize raw episodes into higher-level insights before storing them—much like turning daily logs into a distilled monthly review (the mechanism popularized by Generative Agents).",
+        "Pages 47–56 are largely visual charts and architecture diagrams with sparse text, so pay attention to the video explanation of MemGPT's results and how reflection filters noisy observations."
+      ]
+    },
+    {
+      "title_zh": "架构模式四：记忆维护与冲突消解",
+      "title_en": "Pattern 4: Active Memory Maintenance and Conflict Resolution",
+      "pages": [
+        57,
+        66
+      ],
+      "points_zh": [
+        "光会“往里存”远远不够：用户的住址会搬家、喜好会变化、项目方案会推翻，如果旧记忆不清理，检索时就会同时拉出互相打架的事实。",
+        "模式四的核心思路是专门建一个负责管理记忆的后台 [[agent|智能体]]或[[workflow|工作流]]，定期或实时检查新旧信息之间有没有冲突，而不是指望主对话模型一边干活一边顺手大扫除。",
+        "当新信息到来时，这套维护流程会在四种明确动作里做决定：新增（ADD）、更新改写（UPDATE）、删除作废（DELETE），或者确认无需变动（NOOP）。",
+        "比喻来说，如果前三套模式像不断往书架塞书和写读书笔记，那模式四就是图书管理员，专门负责把过期的版本撤架、把修订版摆在显眼位置。"
+      ],
+      "points_en": [
+        "Writing memories without cleaning them up leads to contradiction: users move cities, change tastes, and reverse project decisions, leaving stale entries to clash with new ones at retrieval time.",
+        "Pattern 4 dedicates a separate background [[agent|agent]] or [[workflow|workflow]] solely to memory upkeep, detecting conflicts and updating records automatically instead of burdening the main actor.",
+        "When reconciling incoming facts against stored ones, the maintenance loop chooses among four discrete operations: ADD, UPDATE, DELETE, or NOOP.",
+        "If earlier patterns act like taking notes and shelving books, memory maintenance is the librarian pulling outdated editions so the agent does not trust obsolete facts."
+      ]
+    },
+    {
+      "title_zh": "如何评测 Agent 记忆：从模拟聊天到真实长任务",
+      "title_en": "Evaluating Agent Memory: Four Progressively Harder Benchmarks",
+      "pages": [
+        67,
+        94
+      ],
+      "points_zh": [
+        "好的记忆[[evaluation|评测]]要同时满足四条标准：贴近真实场景、真正够长的上下文、有区分度的难度，以及结果可验证（有明确[[verifier|验证]]标准）。课程按这四条标尺，串起了四个一代比一代逼真的[[benchmark|基准测试]]。",
+        "LoCoMo 用 Generative Agents 模拟用户之间的长对话（每段约 16.6k Token），做多任务和对抗性问答。结果暴露出一个扎心事实：就算[[retriever|检索器]]把正确记忆找出来了，模型也未必能真正用对它。",
+        "PersonaMem 改成了用户和助手对话，还加入“偏好随时间演变”，单段对话最长逼近 1M Token，用带干扰项的选择题评测；实验显示记忆和 [[rag|RAG]] 不可或缺，而 Mem0 这类维护方案在追踪最新偏好演变上很有帮助。",
+        "LongMemEval-v2 更进一步，不再只测聊天，而是用 Codex（GPT-5.2 和 GPT-5-mini）在四个 [[webarena|WebArena]] 环境里收集 [[rollout|试跑]]轨迹，在 100–500 条干扰轨迹组成的数亿 Token 干草堆里考 5 类人工命题。幻灯片对比显示，基于文件系统的记忆（配 GPT-5.4-mini）表现优于检索式记忆（配 Qwen3.5 9B），同时坦诚前者也占了更强模型的便宜。",
+        "MemoryArena 终于把四项指标全打上了对勾：四个真实环境、数十万 Token 轨迹、逐步叠加约束的真实解题任务且约束可程序验证。令人意外的是，专门的记忆控制器在这里反而是最弱的方法、提升空间巨大，同时讲者也提醒复杂任务的失败不能全怪记忆。"
+      ],
+      "points_en": [
+        "A solid memory [[evaluation|evaluation]] should be realistic, genuinely long-context, challenging enough to separate systems, and verifiable. The lecture walks through four [[benchmark|benchmarks]] that steadily close the gap on all four fronts.",
+        "LoCoMo builds simulated user-to-user conversations (about 16.6k tokens each) via Generative Agents and tests multi-task QA; its RAG results highlight that even when the [[retriever|retriever]] fetches the right memory, models still fail to apply it reliably.",
+        "PersonaMem moves to simulated user-assistant chats with shifting preferences stretching nearly 1M tokens and multiple-choice questions; results show memory/[[rag|RAG]] are essential and Mem0 helps track recent preference changes.",
+        "LongMemEval-v2 shifts from chats to agent trajectories by collecting Codex (GPT-5.2 and GPT-5-mini) [[rollout|rollouts]] across four [[webarena|WebArena]] sites and burying answers inside a 100–500 trajectory haystack spanning hundreds of millions of tokens. In the reported comparison, filesystem memory with GPT-5.4-mini beat retrieval memory with Qwen3.5 9B, though the stronger base model also contributed.",
+        "MemoryArena checks all four boxes across four realistic environments and hundreds of thousands of tokens of trajectories with verifiable multi-step constraints. Surprisingly, dedicated memory controllers scored weakest here—signaling huge headroom while reminding us that failures on complex tasks are not solely memory failures."
+      ]
+    },
+    {
+      "title_zh": "悬而未决的难题：遗忘、安全隐私与过度个性化",
+      "title_en": "Open Problems: Forgetting, Privacy/Security, and Over-Personalization",
+      "pages": [
+        95,
+        102
+      ],
+      "points_zh": [
+        "难题一：记什么、忘什么？记忆刚产生时，谁也不知道它半年后用不用得上（比如用户随口开的玩笑该不该当真）。全留下来会让检索、上下文和维护[[cost|成本]]飙升；删得太狠又可能丢掉关键证据或未兑现的承诺。",
+        "难题二：[[safety|安全]]与[[privacy|隐私]]。记忆本身成了一个新的攻击入口——一旦程序记忆被恶意投毒（类似持久化的[[prompt-injection|提示词注入]]），就可能诱导模型在以后触发危险行为；而且 Agent 并不完全懂得哪些个人细节属于你的隐私边界，带着记忆与外部世界互动时很容易顺手泄密，直接冲击用户[[trust|信任]]。",
+        "难题三：不会“装作没看见”，导致过度个性化。模型常常对上下文里塞进来的记忆过于热心，哪怕当前问题毫不相干也要硬套用户画像。要解决它，既需要更精准的检索，也需要训练模型学会忽略无关上下文，还得尊重不同用户对个性化程度的偏好差异。"
+      ],
+      "points_en": [
+        "First, deciding what to keep and what to forget is inherently uncertain because future usefulness is unknown when a memory is created: keeping everything inflates retrieval, context, and maintenance [[cost|costs]], while aggressive forgetting erases vital evidence or open commitments.",
+        "Second, memory creates new [[safety|safety]] and [[privacy|privacy]] risks: poisoned procedural memories (a persistent form of [[prompt-injection|prompt injection]]) can trigger dangerous actions later, and an agent interacting with external tools without grasping your privacy boundaries can accidentally expose personal details, eroding [[trust|trust]].",
+        "Third, models often over-personalize because they are overly eager to use whatever lands in their context. Fixing this requires sharper retrieval, training models to ignore irrelevant memories, and adapting to the fact that users differ widely in how much personalization they want."
+      ]
+    }
+  ],
+  "key_terms": [
+    "memory",
+    "memgpt",
+    "skills",
+    "context-management",
+    "rag",
+    "retriever",
+    "trajectory",
+    "evaluation",
+    "privacy",
+    "safety"
+  ],
+  "check_zh": [
+    "工作记忆、情景记忆、语义记忆和程序记忆分别对应 Agent 里的什么东西？试着用一个帮你整理收件箱的 Agent 举例说明。",
+    "同样是给 Agent 加长期记忆，为什么 MemoryArena 里的任务比 LoCoMo 和 PersonaMem 更能测出真实短板？",
+    "如果一个助手记住了你的所有历史偏好和工作流程，它可能带来哪两类安全或体验翻车？你会怎么设计防护？"
+  ],
+  "check_en": [
+    "What do working, episodic, semantic, and procedural memory each correspond to inside an agent? Illustrate all four with an inbox-management assistant.",
+    "Why does MemoryArena expose weaknesses in agent memory systems that earlier benchmarks like LoCoMo and PersonaMem miss?",
+    "Suppose a long-lived assistant stores your personal preferences and learned workflows—what two failure modes (security/privacy or UX) could emerge, and how would you mitigate them?"
+  ],
+  "watch_zh": "重点暂停在第 17–21 页（四种记忆类型及参数化与上下文记忆对比）、第 24–28 页（文件系统、数据库、知识图谱三种底座）、第 43–46 页（MemGPT 工具设计）和第 74–92 页（四个记忆基准的优缺点演进）。第 47–63 页有不少图表页几乎无正文，建议跟着视频听讲者逐张拆解。",
+  "watch_en": "Pause on pages 17–21 (the four memory types and parametric vs. contextual storage), pages 24–28 (filesystem, database, and knowledge-graph backends), pages 43–46 (MemGPT's memory functions), and pages 74–92 (how the four memory benchmarks evolve). Pages 47–63 are mostly figure slides with minimal text, so rely on the lecture audio there."
+}

@@ -1,0 +1,179 @@
+{
+  "code": "z6",
+  "tldr_zh": "这节课把 Agent 工程拆成三套可复用的设计模式：固定编排的五种工作流模式、让模型边想边做的推理与行动模式（ReAct、Reflexion、CodeAct、ReWOO/LLMCompiler），以及防上下文臃肿的五种上下文管理模式。最后用极简脚手架 Pi 做实战拆解，说明生产系统并不是“功能越多越好”，而是在灵活性、成本与安全之间做取舍。",
+  "tldr_en": "This lecture organizes agent engineering into three families of reusable patterns: five structured workflow building blocks, reasoning-and-acting loops (ReAct, Reflexion, CodeAct, ReWOO/LLMCompiler), and five context-management techniques that prevent prompt bloat. It closes with a walkthrough of Pi, a minimalist harness showing that production systems trade off flexibility, simplicity, and safety rather than piling on every feature.",
+  "why_zh": "做 Agent 产品或写脚手架时，最容易犯的错要么是把简单流程硬做成全自主 Agent 导致不稳定，要么是上下文越堆越长把模型淹没。掌握这三套模式，能帮你在项目一开始就选对控制流、动作形式和上下文瘦身方案。",
+  "why_en": "Two classic mistakes when building agent products are turning a predictable pipeline into a flaky autonomous agent and letting unbounded history drown the model. Knowing these three pattern families helps you pick the right control flow, action interface, and context diet from day one.",
+  "sections": [
+    {
+      "title_zh": "控制流决定边界：工作流 vs. 智能体",
+      "title_en": "Where Control Flow Lives: Workflows vs. Agents",
+      "pages": [
+        4,
+        12
+      ],
+      "points_zh": [
+        "设计模式就像建筑蓝图的半成品：老师借软件工程名言提醒，照搬模板往往水土不服，工程师必须按自己的业务场景二次改造。",
+        "区分普通模型、[[workflow|工作流]]（或[[compound-ai|复合 AI 系统]]）与[[agent|智能体]]的核心标尺是“控制流握在谁手里”。如果分支、循环和路由由代码写死，就是工作流；如果由 [[llm|大语言模型]]根据每一步[[observation|观察]]临时决定下一步干什么，才是智能体。",
+        "两者的权衡很像“流水线”和“侦探”：[[workflow|工作流]]路径固定，更容易复现、排查和控[[cost|成本]]，适合结构清晰的客服分类或自动回复草稿；[[agent|智能体]]灵活且善于探索，适合需要调工具排障或写代码的开放任务。",
+        "真实产品很少非黑即白：常见的做法是用确定性的[[orchestration|编排]]管住大流程，只在真正需要灵活探索的节点里嵌一个[[agent|智能体]]。"
+      ],
+      "points_en": [
+        "Design patterns are starting sketches rather than drop-in blueprints; as the lecture notes via Martin Fowler's idea, teams always have to finish and tailor them to their own setting.",
+        "The cleanest dividing line between a standalone model, a [[workflow|workflow]] (or [[compound-ai|compound AI system]]), and an [[agent|agent]] is who owns the control flow. Hard-coded branches and loops define a workflow; letting an [[llm|LLM]] pick the next step from fresh [[observation|observations]] makes it an agent.",
+        "Think of an assembly line versus a detective: [[workflow|workflows]] are repeatable, easier to debug, and kinder to [[cost|cost]], fitting structured pipelines like triaging tickets and drafting policy replies; [[agent|agents]] shine when the path requires open-ended tool use and investigation.",
+        "Production systems rarely choose purely one side; most wrap flexible [[agent|agent]] steps inside deterministic [[orchestration|orchestration]] so reliability and adaptability coexist."
+      ]
+    },
+    {
+      "title_zh": "五大可组合的工作流设计模式",
+      "title_en": "Five Composable Workflow Design Patterns",
+      "pages": [
+        13,
+        30
+      ],
+      "points_zh": [
+        "提示词串联（Prompt Chaining）把大任务切分成前后接力的小步骤，像作文先列提纲再逐段扩写，用多一点延迟换取更高的准确率，核心靠[[task-decomposition|任务拆解]]。",
+        "路由（Routing）先给输入分类，再交给最合适的模型或[[prompt|提示词]]处理。既能给不同类型的问题配专属指令，也能把简单请求分流给便宜小模型来省钱省时间。",
+        "并行化（Parallelization）有两种玩法：一是切块并行（Sectioning），比如一边回答问题一边并行做[[safety|安全]]审核；二是投票表决（Voting），同一输入跑多次再汇总结论，本质上是用[[test-time-compute|推理时算力]]换稳健性。",
+        "主控-执行者（[[sub-agent|Orchestrator-Workers]]）由一个主模型动态决定拆出哪些子任务并派发给工作模型，适合事先说不清到底需要几步的场景；评估-优化循环（Evaluator-Optimizer）则让一个模型产出、另一个模型给明确反馈并反复打磨，前提是[[evaluation|评测]]标准说得清、模型评得准、生成器改得动。",
+        "真实系统会把这些积木搭在一起：幻灯片用知识写作系统 STORM 演示了串联、并行、类主控分工和迭代优化的组合，并提到 Archon 这类框架可以自动搜索最佳的推理时架构组合。"
+      ],
+      "points_en": [
+        "Prompt chaining breaks a big job into sequential stages, much like outlining an essay before drafting each paragraph, trading extra latency for higher accuracy through [[task-decomposition|task decomposition]].",
+        "Routing classifies each incoming request and sends it to a tailored [[prompt|prompt]] or model—both improving handling of distinct categories and trimming [[cost|cost]] by sending easy cases to smaller models.",
+        "Parallelization splits into two flavors: sectioning runs independent checks side by side (for example, answering a query while running a [[safety|safety]] screen), while voting runs the same input multiple times and aggregates answers, spending [[test-time-compute|test-time compute]] for reliability.",
+        "In [[sub-agent|orchestrator-workers]], a central model dynamically invents subtasks and dispatches workers when you cannot know the subtask list up front. In evaluator-optimizer, one model drafts and another critiques in a loop—which only pays off when feedback is clear, the grader is reliable, and the writer can actually improve from [[evaluation|evaluation]] notes.",
+        "Real applications stack these pieces: the slides map STORM onto chaining, parallel calls, dynamic delegation, and critique loops, and point to Archon as an automated search method over inference-time architectures."
+      ]
+    },
+    {
+      "title_zh": "推理与反思模式：ReAct 与 Reflexion",
+      "title_en": "Reasoning and Reflection: ReAct and Reflexion",
+      "pages": [
+        31,
+        42
+      ],
+      "points_zh": [
+        "光给模型配工具还不够，还得设计它如何思考并与[[environment|环境]]互动。[[react|ReAct]] 的核心启发很简单：动手调用工具前先写出推理过程，再根据返回的[[observation|观察]]继续推理和[[action|行动]]。",
+        "有意思的是，早期 ReAct 论文就发现单纯靠提示词不够，配合[[sft|微调]]效果最好；到了今天，在[[pretraining|后训练]]阶段直接教模型边想边用工具已经成为行业标配。",
+        "Reflexion 进一步引入“从错题本里学习”的思路：任务失败后，让模型把评测反馈总结成一段文字反思，存进下一次尝试的[[memory|记忆]]上下文中。实验表明，真正带来跨轮次提分的是提炼出的反思，而不是把冗长的历史[[trajectory|轨迹]]原样塞回去。",
+        "不过，纯粹让模型“自己批改自己的作业”常常越改越差；Reflexion 之所以有效，靠的是外部[[environment|环境]]给出的真实反馈。此外，现代[[reasoning-model|推理模型]]已把自我纠错内化到思考链中，不再需要强行外挂显式反思步骤。",
+        "如果想让检查环节更靠谱，还可以给[[verifier|验证器]]也配上外部[[tool-use|工具]]，把它升级成能主动查证的“智能体式验证器”。"
+      ],
+      "points_en": [
+        "Equipping a model with tools is only half the story; you also have to structure how it thinks and interacts with the [[environment|environment]]. [[react|ReAct]] introduced the enduring habit of reasoning explicitly before choosing an [[action|action]], then updating thoughts from each new [[observation|observation]].",
+        "Notably, even the original ReAct study showed that prompting alone lagged behind [[sft|fine-tuning]]; today, teaching agentic tool reasoning during [[pretraining|post-training]] is standard practice.",
+        "Reflexion adds cross-trial learning by turning evaluation results and self-critiques into verbal [[memory|memory]] for the next attempt. Ablations show the distilled reflection itself drives accuracy gains over trials, rather than merely replaying raw past [[trajectory|trajectories]].",
+        "Self-reflection has a catch: asking an [[llm|LLM]] to judge its own answers with no outside signal often hurts accuracy. Reflexion avoids that trap via external environment feedback, and today's [[reasoning-model|reasoning models]] increasingly perform self-correction natively inside their thought stream.",
+        "You can also strengthen checking by giving the [[verifier|verifier]] external [[tool-use|tools]], turning a passive grader into an agentic verifier."
+      ]
+    },
+    {
+      "title_zh": "代码当动作与先规划后执行：CodeAct、ReWOO 与 LLMCompiler",
+      "title_en": "Code as Action and Plan-then-Execute: CodeAct, ReWOO, and LLMCompiler",
+      "pages": [
+        43,
+        54
+      ],
+      "points_zh": [
+        "比起一次只调一个 JSON 接口，[[code-as-action|用代码当动作（CodeAct）]]让模型直接写可执行代码来组合循环、条件和多个工具。就像把“一步一按遥控器”换成“写一段批处理脚本”，不仅[[success-rate|成功率]]更高，完成任务所需的轮次也更少。",
+        "[[rewoo|ReWOO]] 走的是“先[[planning|规划]]后执行”路线：先把整张行动计划画出来，再一次性把计划交给执行层跑完，相当于把开放的智能体重新编译成高效的[[workflow|工作流]]，能用更少的 [[token|Token]] 达到更高准确率。",
+        "但预先写死的计划遇到意外怎么办？LLMCompiler 在此基础上补上了两块拼图：把互不依赖的步骤并行执行以提速，并在结果不如预期时触发动态重规划。",
+        "从今天的工程视角回看，这几种思想依然活着：现代模型原生的并行[[tool-call|工具调用]]已经吸收了大量“工作流编译”的好处，显式规划仍然关键，而确定性[[workflow|工作流]]则常被用来协调多个[[sub-agent|子 Agent]]。"
+      ],
+      "points_en": [
+        "Instead of emitting one narrow JSON tool request per turn, [[code-as-action|CodeAct]] lets the model write executable code that loops, branches, and composes tools in a single step—yielding both higher [[success-rate|success rates]] and fewer interaction turns.",
+        "[[rewoo|ReWOO]] separates [[planning|planning]] from execution: it drafts a complete plan up front and runs it as a structured [[workflow|workflow]], cutting [[token|token]] usage while boosting accuracy.",
+        "To handle tasks where steps can overlap or surprises occur mid-run, LLMCompiler extends plan-then-execute with parallel execution of independent calls and dynamic replanning.",
+        "Today these ideas have blended into everyday stacks: native parallel [[tool-call|tool calls]] cover much of workflow compilation, explicit planning still matters for complex tasks, and workflows remain a clean way to coordinate [[sub-agent|sub-agents]]."
+      ]
+    },
+    {
+      "title_zh": "上下文工程原则、事件日志、记忆卸载与压缩",
+      "title_en": "Context Engineering Principles, Event Logs, Memory Offloading, and Compaction",
+      "pages": [
+        55,
+        65
+      ],
+      "points_zh": [
+        "[[context-management|上下文管理]]（又称上下文工程）有两条铁律：一是“聚焦”，[[context-window|上下文窗口]]里只放当下任务真正需要的信息，避免塞满无关内容造成上下文臃肿；二是“保连续”，在精简历史的同时保住目标、约束与进度，且在工程上尽量维持前缀稳定以复用 [[kv-cache|KV 缓存]]。",
+        "持久化[[event-stream|事件日志]]（以 [[openhands|OpenHands]] 为代表）把系统里发生的一切原封不动地追加记录下来，且历史不可篡改。每次调模型前，再从这份日志按需投影拼装出模型输入；这种做法还顺带提供了天然的[[observability|可观测性]]钩子，方便外部监控系统状态。",
+        "记忆卸载（如 [[memgpt|MemGPT]] 的思路）把暂时用不着但以后可能要查的事实存进外部[[memory|记忆]]或文件里，从而放心地把它们从当前对话窗口里删掉。",
+        "[[compaction|压缩]]则让模型把一大段旧的“推理—行动—观察”历史总结成更短的摘要，省下宝贵的 [[token|Token]] 空间；幻灯片还指出，让压缩过程本身具备自主检索或判断能力（agentic compaction）往往更有效。"
+      ],
+      "points_en": [
+        "[[context-management|Context engineering]] rests on two principles: stay focused by keeping only task-relevant information in the [[context-window|context window]] to prevent bloat, and preserve continuity by retaining goals, constraints, and progress—which in practice also means keeping prompt prefixes stable for [[kv-cache|KV cache]] reuse.",
+        "A persistent [[event-stream|event log]] (as used in [[openhands|OpenHands]]) stores an immutable, append-only record of every system event and reconstructs the LLM input fresh on each call, while giving external monitors clean [[observability|observability]] hooks.",
+        "Memory offloading, illustrated by [[memgpt|MemGPT]], moves durable facts into external [[memory|memory]] or files so the harness can safely prune them out of the active prompt.",
+        "[[compaction|Compaction]] asks an LLM to condense earlier reasoning, actions, and observations into fewer [[token|tokens]], and can work even better when the compaction step itself is agentic."
+      ]
+    },
+    {
+      "title_zh": "观察遮罩、上下文隔离与组合策略",
+      "title_en": "Observation Masking, Context Isolation, and Combining Patterns",
+      "pages": [
+        66,
+        75
+      ],
+      "points_zh": [
+        "观察遮罩（Observation Masking）是一种比摘要更轻量的瘦身法：不额外调模型写总结，直接把早期冗长的[[tool-call|工具结果]]隐藏或[[truncation|截断]]。这在[[coding-agent|编程 Agent]]里尤其好用，因为一次测试日志或文件读取动辄占掉上万 Token。",
+        "[[context-isolation|上下文隔离]]通过派发[[sub-agent|子 Agent]]来处理局部任务，让每个子 Agent 只看自己分内的资料，互不污染主线程的注意力。",
+        "[[progressive-disclosure|渐进式披露]]把隔离思想用在工具和说明文档上：启动时不把所有工具和规则一股脑塞进初始[[prompt|提示词]]，而是做成[[skills|技能（Skills）]]文件，等到真用得上时再按需加载。",
+        "最重要的工程直觉是：事件日志、记忆卸载、[[compaction|压缩]]、观察遮罩与上下文隔离并不互斥，完全可以叠加使用——比如底层用事件日志重建输入，同时把旧日志截断、把关键知识外存后再对剩余历史做压缩。"
+      ],
+      "points_en": [
+        "Observation masking skips an extra summarization call and simply hides or applies [[truncation|truncation]] to stale [[tool-call|tool results]], which pays off heavily in [[coding-agent|coding agents]] whose shell outputs and file dumps grow huge.",
+        "[[context-isolation|Context isolation]] delegates focused subproblems to [[sub-agent|sub-agents]] so each worker only sees the slice of context required for its job without cluttering the main thread.",
+        "[[progressive-disclosure|Progressive disclosure]] extends this discipline to instructions and capabilities: instead of loading every rule into the opening [[prompt|prompt]], the harness exposes [[skills|skill files]] only when the task calls for them.",
+        "Crucially, these five patterns compose rather than compete—production systems routinely combine an [[event-stream|event log]], memory offloading, [[compaction|compaction]], observation masking, and isolation together."
+      ]
+    },
+    {
+      "title_zh": "实战拆解：极简脚手架 Pi 的设计取舍",
+      "title_en": "Case Study: Design Tradeoffs in the Minimalist Pi Harness",
+      "pages": [
+        76,
+        85
+      ],
+      "points_zh": [
+        "Pi 是一个主打极简主义的 [[harness|脚手架]]，理念是“让脚手架适应你的工作流，而不是反过来”。它刻意砍掉了主流产品里常见的[[sub-agent|子 Agent]]、[[permission|权限审批]]、规划模式、[[todo-list|待办清单]]和后台命令，把扩展空间留给社区插件。",
+        "在工具设计上，Pi 默认只开四个基础工具：read、edit、write 和 [[cli|bash]]，彻底避免工具定义膨胀——因为其余大多数本地操作本来就能通过 bash 组合出来。",
+        "它的 [[agent-loop|Agent 循环]]采用标准的 [[react|ReAct]] 风格，先思考再发起 JSON [[tool-call|工具调用]]；独特之处在于把上下文组织成树状结构，你可以随时回到历史分支从另一条思路接着往下聊。",
+        "上下文管理上，Pi 组合了三招：从[[event-stream|事件日志]]转换成模型输入、靠[[skills|技能文件]]做[[progressive-disclosure|渐进式披露]]，以及必要时做[[compaction|压缩]]。",
+        "极简的代价体现在[[safety|安全]]上：Pi 直接继承当前进程的系统权限，没有任何弹窗确认或内置[[guardrail|护栏]]，本质上一直处于“全自动无保护”状态，使用时必须由外部环境自己兜底。"
+      ],
+      "points_en": [
+        "Pi is an intentionally bare-bones [[harness|agent harness]] built around adapting to user workflows via extensions rather than shipping every feature out of the box; it omits [[sub-agent|sub-agents]], [[permission|permission prompts]], plan mode, [[todo-list|to-do lists]], and background bash by default.",
+        "To eliminate tool bloat, Pi ships with just four default tools—read, edit, write, and [[cli|bash]]—relying on the shell to subsume almost everything else.",
+        "Its [[agent-loop|agent loop]] follows [[react|ReAct]] with JSON [[tool-call|tool calls]], paired with a tree-shaped context so users can branch back to an earlier point in a session and explore an alternate thread.",
+        "For context management, Pi stacks three patterns from earlier in the lecture: converting an [[event-stream|event log]] into model inputs, loading [[skills|skill files]] via [[progressive-disclosure|progressive disclosure]], and running [[compaction|compaction]].",
+        "The tradeoff is [[safety|safety]]: Pi runs with the host process's full permissions and offers no confirmation dialogs or built-in [[guardrail|guardrails]], meaning operators must treat it as always-on auto-mode and supply isolation externally."
+      ]
+    }
+  ],
+  "key_terms": [
+    "workflow",
+    "react",
+    "code-as-action",
+    "rewoo",
+    "context-management",
+    "event-stream",
+    "compaction",
+    "context-isolation",
+    "progressive-disclosure",
+    "harness"
+  ],
+  "check_zh": [
+    "如果老板让你做一个客服工单处理系统，你怎样判断哪些环节应该写成确定性工作流、哪些环节才值得交给自主智能体？",
+    "为什么说观察遮罩、记忆卸载、事件日志和压缩可以同时用？试着为一个编程 Agent 画出它们怎么配合。",
+    "Pi 脚手架只保留 read/edit/write/bash 四个工具并去掉所有权限弹窗，这种极简设计带来了什么好处，又把哪些风险转嫁给了使用者？"
+  ],
+  "check_en": [
+    "If you were asked to build a customer-support ticket system, how would you decide which parts belong in a fixed workflow and which parts genuinely need an autonomous agent?",
+    "Why do event logs, memory offloading, observation masking, and compaction complement one another rather than conflict? Sketch how a coding agent could combine them.",
+    "Pi ships with only read, edit, write, and bash and drops all permission prompts—what engineering benefits does that minimalism unlock, and what risks does it shift onto the user?"
+  ],
+  "watch_zh": "重点暂停在第 12 页（工作流与智能体对照表）、第 15–20 页（五种工作流模式及适用条件）、第 61–71 页（五种上下文管理模式如何组合）和第 78–82 页（Pi 脚手架的极简取舍）。第 23–29 页的 STORM/Archon 示意图和第 45–52 页的论文图表可顺着讲者节奏快速浏览，抓住核心对比即可。",
+  "watch_en": "Pause on page 12 (workflows vs. agents comparison), pages 15–20 (the five workflow patterns and when each applies), pages 61–71 (combining the five context-management patterns), and pages 78–82 (Pi's minimalist tradeoffs). You can watch pages 23–29 (STORM/Archon figures) and pages 45–52 (CodeAct/ReWOO/LLMCompiler charts) at normal speed for the high-level takeaways."
+}

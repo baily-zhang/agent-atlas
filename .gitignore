@@ -3,6 +3,7 @@ build/lecture_pages.json
 build/excerpts.json
 build/packets/
 build/lecture_meta.json
+build/term_index.txt
 public_site/
 site/
 artifact/

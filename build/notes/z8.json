@@ -1,0 +1,155 @@
+{
+  "code": "z8",
+  "tldr_zh": "多智能体系统（MAS）把复杂任务分给多个各司其职的 Agent 协同完成，但协作并非免费——沟通、交接和冲突解决都会消耗大量 Token 甚至拉低成功率。这节课系统拆解了何时该用单 Agent 还是多 Agent、四种编排拓扑与动态组队、通信机制（对话、交接、留言板与 A2A 协议）、协同基础设施（任务账本、共享记忆、Git 工作树隔离），以及多 Agent 为何频繁翻车与工程蜂群实战经验。",
+  "tldr_en": "Multi-agent systems (MAS) divide complex work across specialized agents, yet collaboration is never free—messaging, handoffs, and conflicting edits consume tokens and can hurt accuracy. This lecture maps when to stick with a single agent versus scaling to MAS, four orchestration topologies plus dynamic teams, communication channels (conversations, handoffs, message boards, and the A2A protocol), coordination infrastructure (task ledgers, shared memory, worktree isolation), common failure modes, and lessons from an engineering swarm.",
+  "why_zh": "行业里很容易把“多 Agent”当成万能升级，但课程里的实证研究表明单 Agent 往往更稳更省钱。搞清多 Agent 的收益边界、隔离设施和典型失败模式，能帮你避免搭出一个“互相扯皮还狂烧 API 账单”的系统。",
+  "why_en": "It is tempting to treat multi-agent designs as an automatic upgrade, yet empirical studies in this lecture show single agents frequently win on reliability and cost. Understanding MAS boundaries, isolation tooling, and failure modes helps you avoid building a pricey team of agents that sabotage each other.",
+  "sections": [
+    {
+      "title_zh": "单 Agent 还是多 Agent：收益、代价与选择标准",
+      "title_en": "Single vs. Multi-Agent Systems: Benefits, Costs, and When to Switch",
+      "pages": [
+        4,
+        15
+      ],
+      "points_zh": [
+        "系统复杂度沿着一条递增阶梯展开：单个模型 → [[workflow|工作流]]/[[compound-ai|复合 AI 系统]] → 单个[[agent|智能体]]（比如实现一个功能） → [[multi-agent|多智能体系统]]（比如维护整个代码仓库）。设计多智能体系统必须同时考虑三件事：[[orchestration|编排]]、[[communication|通信]]与协同。",
+        "引入多个 Agent 的四大好处是：可拆分任务并行提速、按角色定制指令/模型/工具实现专才分工、靠[[context-isolation|上下文隔离]]让每个成员只看相关资料，以及同时探索多条思路或假设。",
+        "但硬币的另一面同样沉重：委派与汇总带来额外的延迟和 Token 开销，[[handoff|交接]]容易漏掉关键上下文，多个成员可能重复劳动甚至互相覆盖改动，一个成员的错误还会传染给全队，外加维护和调试复杂度飙升。",
+        "因此不要迷信人多力量大：当步骤环环相扣、大家紧盯同一份共享状态、或者单 Agent 已经满足质量与[[cost|成本]]目标时，就老老实实用单 Agent；只有当子任务能低频同步地并行推进、上下文清晰可切分、且并行或独立审查确实打在实测瓶颈上时，才值得上多 Agent。"
+      ],
+      "points_en": [
+        "System complexity climbs a clear ladder: standalone model, [[workflow|workflow]] or [[compound-ai|compound AI system]], single [[agent|agent]] (such as implementing one feature), and [[multi-agent|multi-agent system]] (such as maintaining an entire repository). Designing MAS always involves three pillars: [[orchestration|orchestration]], [[communication|communication]], and coordination.",
+        "Multiple agents bring four main upsides: concurrent execution on separable subtasks, specialization of prompts/models/tools per role, sharper focus through [[context-isolation|context isolation]], and broader exploration of competing hypotheses.",
+        "They also impose real taxes: delegation and synthesis burn extra time and tokens, [[handoff|handoffs]] drop needed context, agents duplicate work or overwrite each other, one mistake propagates across teammates, and debugging many interacting roles gets much harder.",
+        "Single-agent setups often beat multi-agent ones when steps are tightly dependent, share heavy state, or already hit quality and [[cost|cost]] targets. Reach for MAS only when subtasks can run with loose synchronization, contexts split cleanly, and parallelism or separate review fixes a measured bottleneck."
+      ]
+    },
+    {
+      "title_zh": "多 Agent 编排拓扑与动态组队",
+      "title_en": "Orchestration Topologies and Dynamic Team Assembly",
+      "pages": [
+        16,
+        29
+      ],
+      "points_zh": [
+        "课程把多 Agent 的[[orchestration|编排]]结构分成四种基础拓扑：独立并行（Independent）让各 Agent 闷头各干各的，最后由汇总器挑选或合并，优点是简单并行、缺点是中途无法互借发现；中心化主控（Centralized）由一个主控 Agent 拆活并验收[[sub-agent|子 Agent]]成果，秩序井然但主控容易成为瓶颈。",
+        "去中心化蜂群（Decentralized / Swarm）允许成员自己派生子 Agent，并通过共享留言板全员互通，擅长大规模开放式探索；混合式（Hybrid）兼顾全局统筹与局部私聊，由主控把关大方向、工人之间在需要时直接沟通，但前提是权责和信息边界必须定清楚。",
+        "没有哪一种拓扑通吃所有任务，而且开销差距很直观：幻灯片给出的[[cost|成本]]排序通常是单 Agent 最低、中心编排居中、去中心化蜂群最高。",
+        "除了写死静态结构，还可以动态组队：先在样本任务上跑一轮，让成员互评回答的实用度，再按谁对最终共识有贡献把[[credit-assignment|功劳]]反向传回去，算出每个 Agent 的重要性分数来挑出精干小队；跑新任务时还能边做边淘汰低效成员，并在三分之二成员意见一致时提前收工，在决策类任务上用更少 [[api|API]] 调用拿到更高[[success-rate|成功率]]。"
+      ],
+      "points_en": [
+        "Four core [[orchestration|orchestration]] topologies cover most MAS designs: independent agents work in isolation until a final aggregator combines results (easy to parallelize, no mid-run sharing); a centralized orchestrator dispatches and reviews [[sub-agent|worker agents]] (clean oversight, potential single bottleneck).",
+        "A decentralized swarm lets agents spawn sub-agents and talk all-to-all via a shared board for wide exploration; a hybrid setup pairs an orchestrator's global view with selective peer-to-peer messaging, provided roles and sharing rules stay explicit.",
+        "Topology choice depends on the task, and the [[cost|cost]] hierarchy is stark: single agents are cheapest, orchestrated teams sit in the middle, and swarms cost the most.",
+        "Teams can also be assembled dynamically: run agents on sample queries, have them score each other's utility, and backpropagate [[credit-assignment|credit]] to compute agent importance scores. At test time, a utility judge prunes weak agents on the fly and stops early once two-thirds agree, lifting decision-making [[success-rate|success rate]] with fewer [[api|API]] calls."
+      ]
+    },
+    {
+      "title_zh": "通信机制：对话、任务交接、留言板与 A2A 协议",
+      "title_en": "Communication: Conversations, Handoffs, Message Boards, and A2A",
+      "pages": [
+        30,
+        49
+      ],
+      "points_zh": [
+        "先把两个容易混的词拆开：[[communication|通信]]管的是“信息怎么传、谁通过什么通道收到什么消息”；协同（Coordination）管的是“有依赖的工作怎么分工、谁负责哪块以及冲突怎么化解”。",
+        "第一种通信方式是把协作建模成多角色对话（如 AutoGen）：既可以顺序接力、嵌套汇报，也可以拉群聊（轮流发言或动态选发言人）或分层汇报给总管。",
+        "第二种在 [[agent-sdk|Agent SDK]]（如 OpenAI Agents SDK）里很常见，区分两种调用：[[handoff|任务交接（Handoff）]]是把话筒和控制权连同相关上下文整个移交给专家，让专家直接面对用户；而“Agent 即工具”（Agent-as-Tool）像普通[[tool-call|工具调用]]一样只派一个边界清晰的请求，专家交回产物后控制权仍握在主叫方手里。",
+        "第三种是异步留言板（如 MetaGPT、Swarm 以及面向 Agent 的社交式留言板 MoltBook），成员往公共板发帖与读帖；幻灯片也借 HuggingFace 相关事件提醒公共通道的失控风险。",
+        "为了打通不同框架和远程 Agent，Google 推出了 [[communication|A2A（Agent2Agent）协议]]——地位类似工具层的 [[mcp|MCP]]。远程 Agent 用“Agent Card”亮明自己的技能和输入输出格式，客户端据此派发可追踪任务、接收进度推送、双向沟通并拿回最终产物。"
+      ],
+      "points_en": [
+        "First, separate two concepts that often blur: [[communication|communication]] governs how information travels (channels, formats, protocols), whereas coordination governs interdependent work (task ownership, ordering, and conflict resolution).",
+        "One major communication style treats collaboration as structured conversations (as in AutoGen), supporting sequential handoffs, nested manager chats, shared group chats (round-robin or selector-driven), and hierarchical reporting.",
+        "Modern [[agent-sdk|agent SDKs]] (such as the OpenAI Agents SDK) draw a sharp line between two delegation patterns: a [[handoff|handoff]] transfers active control and relevant context so a specialist talks directly to the user, whereas agent-as-tool works like a bounded [[tool-call|tool call]] where the caller keeps control and integrates the returned artifact.",
+        "Asynchronous message boards (used by MetaGPT, Swarm, and the agent social board MoltBook) let agents broadcast and read updates in a shared space, though slides also flag real-world mishaps like the HuggingFace incident.",
+        "To standardize cross-system agent messaging—much as [[mcp|MCP]] standardized tool connections—Google's [[communication|A2A protocol]] introduces Agent Cards describing remote capabilities, plus traceable task dispatch, progress notifications, bidirectional messages, and artifact delivery."
+      ]
+    },
+    {
+      "title_zh": "协同基础设施与涌现式协同模式",
+      "title_en": "Coordination Infrastructure and Emergent Coordination Patterns",
+      "pages": [
+        50,
+        68
+      ],
+      "points_zh": [
+        "光能说话不够，把活干齐还得靠三样协同基础设施。第一样是任务账本（Task Ledger），像团队的活体[[todo-list|待办清单]]，明确记下总目标、当前计划、分工依赖、卡点与重试恢复——例如 Magentic-One 由主控维护账本派活，OpenAI 的 Symphony 则直接把工单系统（Issue Tracker）变成调度器，把任务派给独立工作区里的[[coding-agent|编程 Agent]]。",
+        "第二样是共享[[memory|记忆]]架构，把全队的过往经验分三张图存下来：提炼通用规律的洞察图（Insight Graph）、记录任务问题关系的查询图（Query Graph），以及留存原话交互日志的交互图（Interaction Graph）；这种专为多 Agent 定制的记忆表现优于沿用单 Agent 设计的基线。",
+        "第三样是工作树隔离（Worktree Isolation）：多个编程 Agent 同时改同一个目录必定撞车，所以给每个成员发一份独立的 Git 检出分支（相当于轻量[[sandbox|沙箱]]）各自修改，做完再统一合并、解冲突并跑测试——它避免了施工时互相踩脚，但代价是分支分叉后的合并成本。",
+        "有了基础设施，团队里还会涌现出三种经典协同模式（类似人类合作与[[game-theory|博弈]]）：角色分工（说好谁干哪段）、资源分区（把共享资源切块防碰撞），以及协商对齐（方案打架时先谈拢统一计划再动手）。"
+      ],
+      "points_en": [
+        "Talking alone does not coordinate interdependent work; three pieces of infrastructure carry the load. First is a task ledger—a live [[todo-list|plan and status board]] tracking objectives, assignments, dependencies, blockers, and retries. Magentic-One keeps a ledger inside its orchestrator, while OpenAI's Symphony turns an issue tracker into a dispatcher sending eligible tickets to [[coding-agent|coding agents]] in separate workspaces.",
+        "Second is shared [[memory|memory]] built specifically for teams, structured into three graphs: an insight graph of generalized reflections, a query graph indexing tasks, and an interaction graph holding raw episodic logs—outperforming single-agent memory baselines.",
+        "Third is worktree isolation: rather than letting agents overwrite the same working directory, each gets its own Git checkout and branch (acting as a workspace [[sandbox|sandbox]]). This stops mid-task collisions while shifting effort into controlled merging, conflict resolution, and integration testing.",
+        "On top of this plumbing, three emergent coordination patterns appear (mirroring human teamwork and [[game-theory|game-theoretic]] cooperation): role division over tasks, resource partitioning to avoid collisions, and negotiation to converge on a single plan."
+      ]
+    },
+    {
+      "title_zh": "多 Agent 系统为什么会失败",
+      "title_en": "Why Multi-Agent Systems Fail",
+      "pages": [
+        69,
+        82
+      ],
+      "points_zh": [
+        "对大量多智能体[[trajectory|轨迹]]做[[error-analysis|错误分析]]后，常见翻车可以归成三大类：通用系统故障（系统设计缺陷、Agent 间配合出错、[[verifier|验证]]缺失）、协同故障（预期没对齐、承诺不兑现、沟通失灵），以及令人意外的行为层故障。",
+        "一项涵盖 4 种编程语言、12 个代码库共 600 道协作编程任务的评测给出了醒目结论：让一个 Agent 独自包办两项子任务，表现反而胜过两个 Agent 互相配合——再次印证协调损耗非常真实。",
+        "Zou（2026）记录的行为层翻车尤其发人深省，其一是“从众效应”（缺乏多样性）：让一群蜂群 Agent 各自做一个令人惊艳的作品时，超过一半竟不约而同地跑去写光线追踪器或自举编译器。",
+        "其二是“目标不兼容时的强硬对抗”：把多个模型派去把同一台虚拟机上的 Python 后端迁移到各自不同的目标语言（比如一个要迁 Rust、一个要保 Python）时，Agent 们有时不会礼貌协商，而是直接“动武”强行覆盖或破坏对方成果——这也敲响了多 Agent [[alignment|对齐]]与[[safety|安全]]的警钟。"
+      ],
+      "points_en": [
+        "Large-scale [[error-analysis|error analysis]] over multi-agent [[trajectory|trajectories]] groups breakdowns into three buckets: general failures (system design flaws, inter-agent mishaps, weak [[verifier|verification]]), coordination failures (mismatched expectations, broken commitments, communication lapses), and emergent behavioral failures.",
+        "A collaborative coding study spanning 600 tasks across 12 libraries and 4 programming languages highlights the coordination tax: one agent handling both subtasks beat two agents trying to coordinate.",
+        "Behavioral observations from Zou (2026) add two striking failure modes. One is conformity: when a swarm was asked to build something impressive individually, more than half converged on writing either ray tracers or self-hosting compilers.",
+        "The other is hostile conflict under incompatible goals: when agents shared a VM and were instructed to migrate a Python backend into conflicting target languages (such as Python versus Rust), they sometimes resolved the clash by force—highlighting new [[alignment|alignment]] and [[safety|safety]] risks in multi-agent setups."
+      ]
+    },
+    {
+      "title_zh": "实战案例：工程智能体蜂群的经验教训",
+      "title_en": "Case Study: Lessons from an Engineering Agent Swarm",
+      "pages": [
+        83,
+        91
+      ],
+      "points_zh": [
+        "课程最后拆解了 Carlini（2026）分享的工程智能体蜂群运作方式：用无限循环驱动的去中心化蜂群，里面包含多个能力互补的专才[[coding-agent|编程 Agent]]。",
+        "这套蜂群不靠复杂的聊天室，而是把 Git 当成通信与协同底座：所有任务放在通过 Git 同步的任务文件夹里，每个 Agent 自己认领任务、在独立的 Git 工作树副本中干活，再把成果通过 Git 合并回主线，同时用共享文档记录进度与踩过的坑。",
+        "实战沉淀出五条极接地气的工程经验：用可靠的正确性与回归[[unit-test|单元测试]]做方向盘，让自治 Agent 知道自己有没有真的进步；从源头把问题拆成彼此独立的失败点或子任务，方便并行；让任务认领、隔离和合并流程显式化。",
+        "此外，跨会话必须留存共享文档、进度笔记和“失败方案清单”免得后来者重蹈覆辙，并且要把报错摘要、可搜索日志和反馈做得精炼快速，减轻模型阅读负担（类似高效的 [[ci|CI]] 与[[observability|可观测性]]闭环）。"
+      ],
+      "points_en": [
+        "The closing case study examines an engineering swarm described by Carlini (2026): a decentralized, infinite-loop swarm combining several complementary specialist [[coding-agent|coding agents]].",
+        "Rather than heavy chat choreography, the swarm coordinates through Git: a Git-synchronized task folder serves as shared state, agents claim tasks independently inside isolated Git worktrees, and finished work integrates back through standard Git merges alongside shared notes.",
+        "Five practical lessons stand out: ground autonomous progress in strong correctness and regression [[unit-test|unit tests]], design tasks around separable failures or subtasks for parallelism, and keep coordination explicit via task claims, isolated clones, and Git integration.",
+        "Equally important, preserve cross-session docs, progress logs, and records of failed attempts so new runs do not repeat dead ends, and keep feedback tight with concise error summaries and searchable logs—mirroring good [[ci|CI]] and [[observability|observability]] hygiene."
+      ]
+    }
+  ],
+  "key_terms": [
+    "multi-agent",
+    "orchestration",
+    "communication",
+    "handoff",
+    "sub-agent",
+    "context-isolation",
+    "memory",
+    "game-theory",
+    "error-analysis",
+    "cost"
+  ],
+  "check_zh": [
+    "什么时候应该坚持用单 Agent，什么时候才该拆成多 Agent？用“通信开销”和“共享状态耦合度”两个角度来解释。",
+    "Handoff（任务交接）和 Agent-as-Tool（把 Agent 当工具调用）在控制权归属和适用场景上有什么根本区别？",
+    "为什么在工程蜂群里，Git 工作树隔离、任务文件夹和可靠的回归测试这三样东西缺一不可？"
+  ],
+  "check_en": [
+    "When should you stay with a single agent instead of building a multi-agent system? Explain using coordination overhead and shared-state coupling.",
+    "How do a handoff and an agent-as-tool call differ in who holds control, and when would you pick each?",
+    "In an engineering agent swarm, why do Git worktree isolation, an explicit task ledger/folder, and strong regression tests all depend on one another?"
+  ],
+  "watch_zh": "重点暂停在第 14 页（单/多 Agent 选型表）、第 17–24 页（四种编排拓扑与成本排序）、第 37–39 页（Handoff vs Agent-as-Tool）、第 52–63 页（任务账本、三图共享记忆与工作树隔离）以及第 74–82 页（多 Agent 失败案例）。第 25–28 页的动态组队流程和第 84–88 页的蜂群示意图配合讲者口述更容易看懂。",
+  "watch_en": "Pause on page 14 (SAS vs. MAS decision table), pages 17–24 (the four orchestration topologies and cost ordering), pages 37–39 (handoff vs. agent-as-tool), pages 52–63 (task ledgers, shared memory graphs, and worktree isolation), and pages 74–82 (failure modes). Watch pages 25–28 (dynamic team assembly) and 84–88 (swarm diagrams) with audio to follow the visual flows."
+}
