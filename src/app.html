@@ -814,7 +814,12 @@ document.addEventListener("click", function (e) { if (!e.target.closest(".search
 function watchStats(cid) {
   var vids = D.lectures.filter(function (l) { return !l.off && l.video && (!cid || l.course === cid); });
   var cnt = [0, 0, 0, 0, 0], secs = 0;
-  vids.forEach(function (l) { cnt[wTier(l)]++; secs += Math.min((P.w[l.code] || {}).max || 0, l.dur || 1e9); });
+  vids.forEach(function (l) {
+    cnt[wTier(l)]++;
+    var seen = Math.min((P.w[l.code] || {}).max || 0, l.dur || 1e9);
+    if (P.l[l.code] && l.dur && seen < l.dur) seen = l.dur;
+    secs += seen;
+  });
   return { vids: vids, total: vids.length, cnt: cnt, secs: secs };
 }
 
@@ -982,7 +987,17 @@ function renderLecture(lec) {
   function gotoSlide(n) { n = Math.max(1, Math.min(lec.npages || 999, n)); S.slidePage = n; var f = $("#svFrame"); if (!f) { S.slides = true; renderLecture(lec); f = $("#svFrame"); } else { f.src = lec.slides + "?p=" + n + "#page=" + n + "&view=FitH"; $("#svPage").textContent = n; } if (innerWidth <= 900) f.closest(".slideview").scrollIntoView({ behavior: "smooth", block: "start" }); }
   var pv = $("#svPrev"), nx = $("#svNext"); if (pv) { pv.onclick = function () { gotoSlide((S.slidePage || 1) - 1); }; nx.onclick = function () { gotoSlide((S.slidePage || 1) + 1); }; }
   if (window.ATLAS_EDITION !== "artifact") $$(".sec .pg", el).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); gotoSlide(+(/#page=(\d+)/.exec(a.href) || [0, 1])[1]); }; });
-  $("#watchedBtn").onclick = function () { if (P.l[lec.code]) delete P.l[lec.code]; else P.l[lec.code] = 1; logW(lec.code, "pos", (P.w[lec.code] || {}).pos || 0); saveP(); renderWatch(); };
+  $("#watchedBtn").onclick = function () {
+    var w = P.w[lec.code] || (P.w[lec.code] = { pos: 0, max: 0, last: 0 });
+    if (P.l[lec.code]) {
+      delete P.l[lec.code];
+      if (lec.dur && w.max === lec.dur && w.pos === lec.dur) { w.pos = 0; w.max = 0; }
+    } else {
+      P.l[lec.code] = 1;
+      if (lec.dur && w.max < lec.dur) { w.max = lec.dur; w.pos = lec.dur; w.last = Date.now(); }
+    }
+    logW(lec.code, "pos", w.pos || 0); saveP(); renderWatch();
+  };
   $$("[data-q]", el).forEach(function (c) { c.onchange = function () { if (c.checked) P.q[c.dataset.q] = 1; else delete P.q[c.dataset.q]; saveP(); }; });
   $$("[data-strip]", el).forEach(function (c) { c.onclick = function () { openTerm(c.dataset.strip); }; });
   $$("[data-jump]", el).forEach(function (b) { b.onclick = function () { S.embed = false; S.slidePage = 1; go("watch", b.dataset.jump); }; });
